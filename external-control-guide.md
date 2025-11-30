@@ -1,0 +1,561 @@
+# External Control Integration Guide
+## Victron CerboGX & Energy Management Systems
+
+---
+
+## Overview
+
+Your generator control system can now be controlled by **external energy management systems** like Victron CerboGX, in addition to the web interface and Home Assistant.
+
+**This integration allows:**
+- ✅ Automatic generator start when batteries are low
+- ✅ Automatic generator stop when batteries are charged
+- ✅ Integration with solar/battery systems
+- ✅ Smart load management
+- ✅ All existing features remain fully functional
+
+**Control methods work together:**
+- Web dashboard
+- Home Assistant
+- Mobile app
+- **External dry contact relays** ← NEW!
+
+---
+
+## How It Works
+
+### CerboGX Relay Configuration
+
+Victron CerboGX uses a **single relay** with three terminals for generator control:
+
+**Relay Terminals:**
+- **NC** (Normally Closed) - Connected to COM when relay is OFF
+- **COM** (Common) - Switches between NC and NO
+- **NO** (Normally Open) - Connected to COM when relay is ON
+
+**Two-Wire Control System:**
+- Only **COM** and **NO** are used
+- When relay **energized** (ON): COM connects to NO = **Start Generator**
+- When relay **de-energized** (OFF): COM disconnects from NO = **Stop Generator**
+
+**Simple and Elegant:**
+- Just 2 wires total
+- 1 GPIO pin needed
+- 1 relay handles both start and stop
+
+---
+
+## Hardware Wiring
+
+### Required Components
+
+| Component | Quantity | Notes |
+|-----------|----------|-------|
+| Wire (22-24 AWG) | 2 wires | For relay connections |
+| None! | - | Uses existing Bevrlink board |
+
+**No additional hardware needed!** The Bevrlink ESP32 already has everything required.
+
+### Wiring Diagram
+
+```
+┌─────────────────────────────────────────────────────────┐
+│               VICTRON CERBO GX                          │
+│                                                         │
+│  Generator Start/Stop Relay:                            │
+│    [NC] (not used)                                      │
+│    [COM] ──────────────────┐                           │
+│    [NO]  ──────────────┐   │                           │
+│                        │   │                           │
+└────────────────────────┼───┼───────────────────────────┘
+                         │   │
+                         │   │
+┌────────────────────────┼───┼───────────────────────────┐
+│                        │   │   BEVRLINK ESP32          │
+│                        │   │                           │
+│                        │   └──→ GND (Common)           │
+│                        │                               │
+│                        └──────→ GPIO32 (Start/Stop)    │
+│                                                        │
+└────────────────────────────────────────────────────────┘
+
+Operation:
+• Relay OFF (de-energized): COM disconnected from NO
+  → GPIO32 pulled HIGH by internal pull-up
+  → STOP / No Start Request
+
+• Relay ON (energized): COM connected to NO  
+  → GPIO32 pulled LOW (to GND)
+  → START Generator
+```
+
+### Connection Table
+
+| From CerboGX | To Bevrlink | Wire Color | Function |
+|--------------|-------------|------------|----------|
+| Relay COM | GND | Black | Ground reference |
+| Relay NO | GPIO32 | Yellow | Start/Stop signal |
+
+**That's it! Just 2 wires.**
+
+### Physical Wiring Steps
+
+1. **Identify CerboGX relay terminals:**
+   - Check CerboGX manual for "Generator Start/Stop" relay
+   - Locate the three terminals: NC, COM, NO
+   - You'll only use COM and NO
+
+2. **Wire from CerboGX to Bevrlink:**
+   ```
+   CerboGX Relay COM → Bevrlink GND
+   CerboGX Relay NO  → Bevrlink GPIO32
+   ```
+
+3. **Leave NC terminal unconnected**
+   - NC terminal is not used
+   - Only COM and NO are needed
+
+4. **Use proper wire gauge:**
+   - 22-24 AWG is sufficient
+   - These are signal wires, not power
+   - Keep wires under 10 feet for reliability
+
+5. **Secure connections:**
+   - Use screw terminals or crimp connectors
+   - Label wires clearly: "GEN COM" and "GEN NO"
+   - Route away from high-voltage AC lines
+
+---
+
+## Victron CerboGX Configuration
+
+### Setup in VenusOS
+
+1. **Access CerboGX settings:**
+   - Go to Settings → Relay
+   - Find "Generator start/stop" relay (usually Relay 1)
+   - Enable the relay function
+
+2. **Configure as "Generator start/stop":**
+   - Settings → Generator start/stop
+   - Function: Generator
+   - Set battery voltage thresholds
+   - Set SOC (State of Charge) triggers
+   - Configure minimum runtime
+
+3. **Example Configuration:**
+   ```
+   Start when:
+   - Battery SOC < 50%
+   - OR Battery voltage < 12.0V
+   - Quiet hours: OFF
+   
+   Stop when:
+   - Battery SOC > 80%
+   - AND Generator runtime > 30 minutes
+   
+   Minimum run time: 30 minutes
+   Quiet hours: 22:00 - 07:00 (no auto-start)
+   ```
+
+4. **Relay behavior:**
+   - When start conditions met: Relay energizes (COM to NO)
+   - When stop conditions met: Relay de-energizes (COM disconnects)
+
+5. **Test the relay:**
+   - CerboGX has manual test function
+   - Go to Settings → Relay → Test
+   - Should hear relay click
+   - Verify Bevrlink sees state change in logs
+
+### Advanced Settings
+
+**Minimum Runtime:**
+- Prevents short cycling
+- Recommended: 30-60 minutes minimum
+
+**Cooldown Period:**
+- Time before restart allowed
+- Recommended: 5-10 minutes
+
+**Quiet Hours:**
+- Disable auto-start during night
+- Example: No start 10 PM - 7 AM
+
+**SOC Hysteresis:**
+- Start at 50%, stop at 80%
+- Prevents rapid on/off cycling
+
+---
+
+## System Behavior
+
+### Priority & Logic
+
+**What happens when multiple control methods are active?**
+
+The system uses **intelligent priority handling:**
+
+1. **Safety first:**
+   - Emergency stop always works (any method)
+   - Start lockouts are respected
+   - Startup delay is honored
+
+2. **Start requests:**
+   - Any method can start (web, HA, external)
+   - Duplicate start requests are ignored safely
+   - Already running = start request ignored
+
+3. **Stop requests:**
+   - Any method can stop (web, HA, external)
+   - Cooldown period applies to all stop methods
+   - Emergency stop bypasses cooldown
+
+**Example Scenarios:**
+
+**Scenario 1: CerboGX starts, user stops via web**
+- ✅ Works perfectly
+- Generator starts from CerboGX
+- User clicks stop in dashboard
+- Generator goes through cooldown and stops
+- CerboGX may restart if conditions still met
+
+**Scenario 2: User starts via web, CerboGX tries to stop**
+- ✅ Works as expected
+- Generator starts from web dashboard
+- CerboGX activates stop relay (conditions met)
+- Generator stops normally
+
+**Scenario 3: Both try to start simultaneously**
+- ✅ Handled safely
+- First signal initiates start sequence
+- Second signal ignored (already starting)
+- No conflicts or issues
+
+### Status Monitoring
+
+**In ESPHome/Home Assistant:**
+- "External Start Signal" sensor shows CerboGX start relay state
+- "External Stop Signal" sensor shows CerboGX stop relay state
+- Logs show "External start signal received" when triggered
+
+**Useful for:**
+- Debugging integration
+- Verifying CerboGX commands
+- Understanding why generator started/stopped
+
+---
+
+## Wiring for Other Systems
+
+### Generic Energy Management System
+
+Any system with dry contact relay outputs can control the generator:
+
+**Requirements:**
+- Two relay outputs (start & stop)
+- Dry contact (NO - Normally Open)
+- Relay rating: Any (we're using as signal only)
+
+**Compatible Systems:**
+- Victron CerboGX / Venus GX
+- Schneider Electric Conext
+- Outback Power systems
+- SMA Sunny Island
+- Magnum Energy systems
+- Custom Arduino/PLC controllers
+
+**Wiring same for all systems:**
+```
+System Relay 1 NO  → GPIO32 (Start)
+System Relay 1 COM → GND
+
+System Relay 2 NO  → GPIO33 (Stop)
+System Relay 2 COM → GND
+```
+
+### Using Only One Relay (Start Only)
+
+Some systems have only one generator relay:
+
+**Option A: Auto-stop based on runtime**
+- Wire CerboGX start relay to GPIO32
+- Leave GPIO33 disconnected
+- Configure auto-shutdown timer in ESPHome
+- Generator stops automatically after X hours
+
+**Option B: Manual stop**
+- Wire CerboGX start relay to GPIO32
+- Stop manually via web/app when needed
+
+**Option C: SOC-based stop (in CerboGX)**
+- Use momentary relay mode
+- CerboGX pulses relay for 2 seconds to start
+- System auto-stops when batteries charged (detected via voltage)
+
+---
+
+## Testing & Verification
+
+### Step-by-Step Test Procedure
+
+**1. Verify Wiring:**
+- Check all connections secure
+- Confirm GPIO32 and GPIO33 wired correctly
+- Test for shorts with multimeter
+
+**2. Check ESPHome Logs:**
+```
+Access http://[BEVRLINK-IP]/
+View logs
+Should show: "External start signal: OFF"
+             "External stop signal: OFF"
+```
+
+**3. Test Start Signal:**
+- Manually close start relay on CerboGX (or short GPIO32 to GND)
+- Watch ESPHome logs: "External start signal received"
+- Generator should start sequence
+- Verify generator starts
+
+**4. Test Stop Signal:**
+- Manually close stop relay (or short GPIO33 to GND)
+- Watch logs: "External stop signal received"
+- Generator should stop
+
+**5. Test CerboGX Integration:**
+- Set low SOC threshold in CerboGX
+- Discharge battery below threshold
+- Verify generator auto-starts
+- Charge battery above threshold
+- Verify generator auto-stops
+
+**6. Verify Priority Handling:**
+- Start generator via web dashboard
+- Try to stop via CerboGX
+- Should work (any method can control)
+
+### Troubleshooting
+
+**Problem: No signal detected**
+
+Solutions:
+- Check wiring to GPIO32/GPIO33
+- Verify GND connection
+- Test relay manually (short GPIO to GND)
+- Check CerboGX relay actually activating
+
+**Problem: False triggers**
+
+Solutions:
+- Add shielded cable if near AC wiring
+- Check for loose connections
+- Verify pull-up resistors enabled (in code)
+- Increase debounce time in config
+
+**Problem: CerboGX won't trigger start**
+
+Solutions:
+- Verify CerboGX relay configured correctly
+- Check battery thresholds set properly
+- Ensure relay test function works
+- Check relay wiring polarity (NO vs NC)
+
+**Problem: Generator starts but immediately stops**
+
+Solutions:
+- Check both start AND stop relays not active
+- Verify CerboGX stop conditions
+- Check for wiring shorts
+- Review CerboGX logs
+
+---
+
+## Advanced Integration Examples
+
+### Example 1: Solar + Battery + Generator System
+
+**System Components:**
+- Solar panels + charge controller
+- Battery bank (24V or 48V)
+- Victron MultiPlus inverter/charger
+- Victron CerboGX
+- Predator 5000 generator with our control system
+
+**Operation:**
+1. Solar charges batteries during day
+2. Batteries power loads at night
+3. If battery SOC drops below 40%:
+   - CerboGX activates generator start relay
+   - Generator auto-starts
+   - MultiPlus charges batteries from generator
+4. When batteries reach 85% SOC:
+   - CerboGX activates generator stop relay
+   - Generator stops (with cooldown)
+5. System returns to solar/battery mode
+
+### Example 2: Off-Grid Cabin
+
+**Scenario:**
+- Remote cabin with limited solar in winter
+- Need generator backup automatically
+- Don't want to manually monitor
+
+**Configuration:**
+- Start generator if battery < 30% SOC
+- Stop generator when battery > 90% SOC
+- Quiet hours: 10 PM - 7 AM (no auto-start)
+- Maximum runtime: 6 hours per cycle
+- Minimum runtime: 1 hour (prevent short cycling)
+
+**Result:**
+- Fully automated power management
+- Generator runs only when needed
+- Batteries always maintained
+- No user intervention required
+
+### Example 3: Emergency Backup
+
+**Scenario:**
+- Grid-tied solar with battery backup
+- Generator for extended outages
+
+**Configuration:**
+- Detect grid failure (via Victron system)
+- If grid fails AND battery < 60%:
+  - Start generator immediately
+- When grid restored:
+  - Stop generator (allow cooldown)
+  - Return to grid/solar
+
+---
+
+## Safety Considerations
+
+### Important Notes
+
+⚠️ **Generator Auto-Start Risks:**
+- Generator can start automatically without warning
+- Ensure proper ventilation always available
+- Post warning signs about automatic operation
+- Maintain clear space around generator
+- Never refuel while auto-start enabled
+
+⚠️ **Electrical Safety:**
+- All wiring should be proper gauge
+- Use only dry contact relay (no voltage)
+- Don't connect AC power to GPIO pins
+- Maintain proper grounding
+
+⚠️ **System Reliability:**
+- Test auto-start regularly
+- Verify fail-safe operation
+- Have manual override always available
+- Monitor system logs
+
+### Recommended Safety Features
+
+**Already Included:**
+- ✅ Startup delay (prevents boot starts)
+- ✅ Start lockout (prevents damage)
+- ✅ Cooldown period (protects engine)
+- ✅ Low battery warning
+- ✅ Failed start detection
+
+**Additional Recommendations:**
+- Add physical lockout switch
+- Install emergency stop button
+- Use generator alarm/monitoring
+- Set maximum daily runtime
+- Configure email/SMS alerts
+
+---
+
+## Wiring Diagram Visual Reference
+
+### Complete System Diagram
+
+```
+                    ┌──────────────────────────┐
+                    │   VICTRON CERBO GX       │
+                    │                          │
+                    │  Gen Relay               │
+                    │  [NC] [COM] [NO]         │
+                    │   X    │     │           │
+                    └────────┼─────┼───────────┘
+                             │     │
+                          Black Yellow
+                           (GND) (Signal)
+                             │     │
+                    ┌────────┴─────┴───────────┐
+                    │   BEVRLINK ESP32         │
+                    │                          │
+                    │  GND    ←── Black        │
+                    │  GPIO32 ←── Yellow       │
+                    │                          │
+                    │  Relay ON → Start Gen    │
+                    │  Relay OFF → Stop Gen    │
+                    │                          │
+                    │  K1-K4: Control Relays   │
+                    │  GPIO6/7: I2C Sensors    │
+                    └──────┬────────────────────┘
+                           │
+                   ┌───────┴────────┐
+                   │  PREDATOR 5000  │
+                   │   GENERATOR     │
+                   └─────────────────┘
+```
+
+---
+
+## Quick Setup Checklist
+
+- [ ] Wire CerboGX start relay NO to GPIO32
+- [ ] Wire CerboGX start relay COM to GND
+- [ ] Wire CerboGX stop relay NO to GPIO33
+- [ ] Wire CerboGX stop relay COM to GND
+- [ ] Flash updated ESPHome firmware
+- [ ] Configure CerboGX generator settings
+- [ ] Test manual relay activation
+- [ ] Verify generator starts from CerboGX
+- [ ] Verify generator stops from CerboGX
+- [ ] Configure battery thresholds in CerboGX
+- [ ] Test full automatic cycle
+- [ ] Document configuration settings
+
+---
+
+## Summary
+
+✅ **Simple Integration** - Just 4 wires to connect
+✅ **Full Compatibility** - Works with Victron and other systems
+✅ **Maintains All Features** - Web, HA, and external control all work together
+✅ **Safe Operation** - Intelligent priority handling prevents conflicts
+✅ **Automatic Management** - Generator runs only when needed
+✅ **No Additional Cost** - Uses existing hardware
+
+**Total setup time: 15 minutes**
+**Result: Professional energy management integration!**
+
+---
+
+## Support & Resources
+
+**Victron Documentation:**
+- CerboGX Manual: https://www.victronenergy.com/
+- Generator Start/Stop Guide
+- VenusOS configuration guides
+
+**ESPHome Logs:**
+- Access at `http://[BEVRLINK-IP]/`
+- Shows all start/stop events
+- Useful for debugging
+
+**Testing:**
+- Use multimeter to verify relay closures
+- Check GPIO voltage (should be 3.3V normally, 0V when active)
+- Monitor ESPHome logs during testing
+
+---
+
+**Your generator is now a smart, grid-connected power system!** 🎉

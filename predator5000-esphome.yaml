@@ -1,0 +1,1063 @@
+esphome:
+  name: generator-controller
+  friendly_name: Predator 5000 Generator
+  platform: ESP32
+  board: esp32dev
+  on_boot:
+    priority: -100
+    then:
+      # Startup delay to prevent accidental starts on power-up
+      - logger.log: "System starting - applying startup delay"
+      - delay: !lambda 'return id(startup_delay_seconds).state * 1000;'
+      - lambda: 'id(startup_delay_complete) = true;'
+      - logger.log: "Startup delay complete - system ready"
+  includes:
+    - dashboard.h
+
+# Custom component for dashboard
+custom_component:
+  - lambda: |-
+      auto dashboard = new DashboardServer();
+      return {dashboard};
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  
+  # Enable fallback hotspot in case wifi connection fails
+  ap:
+    ssid: "Generator Fallback"
+    password: "generator123"
+
+captive_portal:
+
+# Enable logging
+logger:
+  level: DEBUG
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Enable web server for standalone control
+web_server:
+  port: 80
+  version: 2
+  local: true
+  css_url: ""
+  js_url: ""
+  include_internal: false
+  
+# Custom web dashboard
+http_request:
+  verify_ssl: false
+
+# Custom CSS and JavaScript for dark mode dashboard
+web_server:
+  port: 80
+  css_include: |
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        color: #e0e0e0;
+        padding: 20px;
+        min-height: 100vh;
+    }
+    .header {
+        background: rgba(30, 30, 50, 0.8);
+        backdrop-filter: blur(10px);
+        padding: 20px;
+        border-radius: 15px;
+        margin-bottom: 20px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .header h1 {
+        color: #60a5fa;
+        font-size: 24px;
+        margin-bottom: 10px;
+    }
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 14px;
+    }
+    .status-running {
+        background: #10b981;
+        color: white;
+    }
+    .status-stopped {
+        background: #6b7280;
+        color: white;
+    }
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 20px;
+    }
+    .card {
+        background: rgba(30, 30, 50, 0.8);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 15px;
+        padding: 20px;
+    }
+    .card h2 {
+        color: #60a5fa;
+        font-size: 18px;
+        margin-bottom: 15px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .metric-label {
+        color: #9ca3af;
+        font-size: 12px;
+        margin-bottom: 5px;
+        text-transform: uppercase;
+    }
+    .metric-value {
+        color: #e0e0e0;
+        font-size: 28px;
+        font-weight: 700;
+    }
+    .metric-unit {
+        font-size: 16px;
+        color: #9ca3af;
+        font-weight: 400;
+    }
+    button {
+        width: 100%;
+        padding: 15px;
+        border: none;
+        border-radius: 10px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-bottom: 10px;
+        transition: all 0.3s ease;
+    }
+    button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .btn-primary {
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: white;
+    }
+    .btn-danger {
+        background: linear-gradient(135deg, #ef4444, #dc2626);
+        color: white;
+    }
+    .btn-secondary {
+        background: rgba(75, 85, 99, 0.8);
+        color: white;
+    }
+    .progress-bar {
+        width: 100%;
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        overflow: hidden;
+        margin-top: 10px;
+    }
+    .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #10b981, #059669);
+        border-radius: 10px;
+        transition: width 0.3s ease;
+    }
+    .alert {
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 15px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .alert-warning {
+        background: rgba(251, 191, 36, 0.2);
+        border-left: 4px solid #f59e0b;
+        color: #fbbf24;
+    }
+    .alert-danger {
+        background: rgba(239, 68, 68, 0.2);
+        border-left: 4px solid #ef4444;
+        color: #f87171;
+    }
+    input[type="number"] {
+        width: 80px;
+        padding: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        color: #e0e0e0;
+        text-align: center;
+    }
+    @media (max-width: 768px) {
+        .grid {
+            grid-template-columns: 1fr;
+        }
+    }
+  js_include: |
+    // Auto-refresh dashboard every 2 seconds
+    setInterval(function() {
+        location.reload();
+    }, 2000);
+
+# I2C bus configuration for INA219
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  scan: true
+  id: bus_a
+
+# Global variables for start sequence control
+globals:
+  - id: start_attempt
+    type: int
+    restore_value: no
+    initial_value: '0'
+  
+  - id: is_starting
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  
+  - id: last_running_state
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  
+  - id: session_start_time
+    type: unsigned long
+    restore_value: no
+    initial_value: '0'
+  
+  - id: startup_delay_complete
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  
+  - id: failed_start_lockout_time
+    type: unsigned long
+    restore_value: no
+    initial_value: '0'
+
+# GPIO pin definitions for the Bevrlink 4-channel relay board
+switch:
+  # Relay 1 - Start Button (momentary)
+  - platform: gpio
+    pin: GPIO10
+    name: "Start Button"
+    id: start_button
+    icon: "mdi:power-cycle"
+    restore_mode: ALWAYS_OFF
+    internal: true  # Hide from UI since we'll use template buttons
+    
+  # Relay 2 - Kill Circuit (NC contact - inverted logic)
+  # When relay is OFF (de-energized), NC contact connects Black-Grey (generator OFF)
+  # When relay is ON (energized), NC contact opens (allows generator to run)
+  - platform: gpio
+    pin: 
+      number: GPIO11
+      inverted: true  # Inverted because we're using NC contact
+    name: "Kill Circuit"
+    id: kill_switch
+    icon: "mdi:power-off"
+    restore_mode: ALWAYS_OFF
+    internal: true
+    
+  # Relay 3 - Run Circuit (makes Red-Red/White connection for ON)
+  - platform: gpio
+    pin: GPIO22
+    name: "Power Switch"
+    id: power_switch
+    icon: "mdi:power"
+    restore_mode: ALWAYS_OFF
+    
+  # Relay 4 - Eco Throttle Switch
+  - platform: gpio
+    pin: GPIO23
+    name: "Eco Throttle"
+    id: eco_throttle
+    icon: "mdi:leaf"
+    restore_mode: ALWAYS_OFF
+
+# Configuration numbers for user-adjustable settings
+number:
+  - platform: template
+    name: "Start Retry Attempts"
+    id: retry_attempts
+    icon: "mdi:repeat"
+    optimistic: true
+    min_value: 1
+    max_value: 5
+    step: 1
+    initial_value: 2
+    restore_value: true
+    mode: box
+    
+  - platform: template
+    name: "Start Retry Delay"
+    id: retry_delay
+    icon: "mdi:timer"
+    optimistic: true
+    min_value: 10
+    max_value: 60
+    step: 5
+    initial_value: 10
+    unit_of_measurement: "s"
+    restore_value: true
+    mode: box
+    
+  - platform: template
+    name: "Starter Engagement Time"
+    id: starter_time
+    icon: "mdi:timer-cog"
+    optimistic: true
+    min_value: 1
+    max_value: 10
+    step: 0.5
+    initial_value: 3
+    unit_of_measurement: "s"
+    restore_value: true
+    mode: box
+  
+  # Hour meter - manually adjustable
+  - platform: template
+    name: "Generator Hour Meter"
+    id: hour_meter
+    icon: "mdi:counter"
+    optimistic: true
+    min_value: 0
+    max_value: 99999
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - logger.log:
+            format: "Hour meter manually set to %.1f hours"
+            args: ['x']
+        - component.update: hours_until_maintenance
+  
+  # Auto-shutdown timer (0 = disabled)
+  - platform: template
+    name: "Auto-Shutdown Timer"
+    id: auto_shutdown_hours
+    icon: "mdi:timer-stop"
+    optimistic: true
+    min_value: 0
+    max_value: 24
+    step: 0.5
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+  
+  # Maintenance interval (hours between oil changes)
+  - platform: template
+    name: "Oil Change Interval"
+    id: oil_change_interval
+    icon: "mdi:oil"
+    optimistic: true
+    min_value: 25
+    max_value: 500
+    step: 25
+    initial_value: 100
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_maintenance
+  
+  # Last oil change hour meter reading
+  - platform: template
+    name: "Last Oil Change at Hours"
+    id: last_oil_change_hours
+    icon: "mdi:oil-level"
+    optimistic: true
+    min_value: 0
+    max_value: 99999
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_maintenance
+  
+  # Startup delay (prevent accidental starts on boot)
+  - platform: template
+    name: "Startup Delay"
+    id: startup_delay_seconds
+    icon: "mdi:timer-sand"
+    optimistic: true
+    min_value: 0
+    max_value: 300
+    step: 30
+    initial_value: 60
+    unit_of_measurement: "s"
+    restore_value: true
+    mode: box
+  
+  # Failed start lockout period
+  - platform: template
+    name: "Failed Start Lockout"
+    id: failed_start_lockout_minutes
+    icon: "mdi:lock-clock"
+    optimistic: true
+    min_value: 0
+    max_value: 60
+    step: 5
+    initial_value: 15
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+  
+  # Cooldown period before shutdown
+  - platform: template
+    name: "Cooldown Period"
+    id: cooldown_minutes
+    icon: "mdi:fan"
+    optimistic: true
+    min_value: 0
+    max_value: 15
+    step: 1
+    initial_value: 3
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+  
+  # Low voltage warning threshold
+  - platform: template
+    name: "Low Voltage Warning"
+    id: low_voltage_threshold
+    icon: "mdi:battery-alert"
+    optimistic: true
+    min_value: 10.0
+    max_value: 12.5
+    step: 0.1
+    initial_value: 11.5
+    unit_of_measurement: "V"
+    restore_value: true
+    mode: box
+
+# Template buttons for generator control
+button:
+  # Manual start button press simulator
+  - platform: template
+    name: "Press Start Button"
+    icon: "mdi:gesture-tap-button"
+    on_press:
+      - switch.turn_on: start_button
+      - delay: 200ms
+      - switch.turn_off: start_button
+  
+  # Full automatic start sequence
+  - platform: template
+    name: "Start Generator"
+    icon: "mdi:play-circle"
+    on_press:
+      # Check startup delay
+      - if:
+          condition:
+            lambda: 'return !id(startup_delay_complete);'
+          then:
+            - logger.log: "Startup delay not complete - start blocked for safety"
+          else:
+            # Check if already starting
+            - if:
+                condition:
+                  lambda: 'return id(is_starting);'
+                then:
+                  - logger.log: "Start sequence already in progress"
+                else:
+                  # Check if already running
+                  - if:
+                      condition:
+                        binary_sensor.is_on: generator_running
+                      then:
+                        - logger.log: "Generator already running - start blocked"
+                      else:
+                        # Check failed start lockout
+                        - if:
+                            condition:
+                              lambda: |-
+                                if (id(failed_start_lockout_time) > 0) {
+                                  unsigned long lockout_duration = id(failed_start_lockout_minutes).state * 60000;
+                                  return (millis() - id(failed_start_lockout_time)) < lockout_duration;
+                                }
+                                return false;
+                            then:
+                              - logger.log: "Failed start lockout active - please wait"
+                              - binary_sensor.template.publish:
+                                  id: start_locked_out
+                                  state: ON
+                              - delay: 3s
+                              - binary_sensor.template.publish:
+                                  id: start_locked_out
+                                  state: OFF
+                            else:
+                              # Check battery voltage
+                              - if:
+                                  condition:
+                                    lambda: 'return id(dc_voltage).state < id(low_voltage_threshold).state && id(dc_voltage).state > 1.0;'
+                                  then:
+                                    - logger.log: "Battery voltage low - start may fail"
+                                    - binary_sensor.template.publish:
+                                        id: low_battery_warning
+                                        state: ON
+                              # All checks passed - start generator
+                              - logger.log: "Starting generator sequence"
+                              - lambda: |-
+                                  id(is_starting) = true;
+                                  id(start_attempt) = 0;
+                              - script.execute: start_sequence
+  
+  # Stop generator with cooldown
+  - platform: template
+    name: "Stop Generator"
+    id: stop_generator_button
+    icon: "mdi:stop-circle"
+    on_press:
+      - if:
+          condition:
+            lambda: 'return id(cooldown_minutes).state > 0 && id(generator_running).state;'
+          then:
+            - logger.log:
+                format: "Starting %.0f minute cooldown before shutdown"
+                args: ['id(cooldown_minutes).state']
+            - script.execute: cooldown_sequence
+          else:
+            - script.execute: shutdown_generator
+  
+  # Emergency stop (no cooldown)
+  - platform: template
+    name: "Emergency Stop"
+    icon: "mdi:alert-octagon"
+    on_press:
+      - logger.log: "Emergency stop activated - immediate shutdown"
+      - script.execute: shutdown_generator
+  
+  # Reset oil change reminder
+  - platform: template
+    name: "Reset Oil Change Reminder"
+    icon: "mdi:oil-level"
+    on_press:
+      - lambda: |-
+          id(last_oil_change_hours).publish_state(id(hour_meter).state);
+      - logger.log:
+          format: "Oil change reminder reset at %.1f hours"
+          args: ['id(hour_meter).state']
+      - component.update: hours_until_maintenance
+
+# Main start sequence script
+script:
+  - id: start_sequence
+    mode: single
+    then:
+      - lambda: 'id(start_attempt)++;'
+      - logger.log: 
+          format: "Start attempt %d of %.0f"
+          args: [ 'id(start_attempt)', 'id(retry_attempts).state' ]
+      
+      # Ensure eco throttle is OFF
+      - switch.turn_off: eco_throttle
+      - delay: 500ms
+      
+      # Turn power switch ON (both relays needed)
+      # First disable kill circuit (energize K2 to open NC contact)
+      - switch.turn_on: kill_switch
+      - delay: 100ms
+      # Then enable run circuit (energize K3 to close NO contact)
+      - switch.turn_on: power_switch
+      - delay: 2s
+      
+      # First press - Power the system
+      - logger.log: "First button press - powering system"
+      - switch.turn_on: start_button
+      - delay: 200ms
+      - switch.turn_off: start_button
+      - delay: 1s
+      
+      # Second press - Engage starter
+      - logger.log: "Second button press - engaging starter"
+      - switch.turn_on: start_button
+      - delay: !lambda 'return id(starter_time).state * 1000;'
+      - switch.turn_off: start_button
+      
+      # Wait and check if we need to retry
+      - delay: 3s
+      
+      # Check if generator started successfully
+      - if:
+          condition:
+            binary_sensor.is_on: generator_running
+          then:
+            - logger.log: "Generator started successfully!"
+            - lambda: |-
+                id(is_starting) = false;
+                id(failed_start_lockout_time) = 0;  // Clear lockout
+            - binary_sensor.template.publish:
+                id: low_battery_warning
+                state: OFF
+          else:
+            - logger.log: "Generator not detected as running"
+            # Check if we should retry
+            - if:
+                condition:
+                  lambda: 'return id(start_attempt) < id(retry_attempts).state;'
+                then:
+                  - logger.log: 
+                      format: "Waiting %.0f seconds before retry"
+                      args: [ 'id(retry_delay).state' ]
+                  - delay: !lambda 'return id(retry_delay).state * 1000;'
+                  - script.execute: start_sequence
+                else:
+                  - logger.log: "All start attempts completed - generator did not start"
+                  - lambda: |-
+                      id(is_starting) = false;
+                      id(failed_start_lockout_time) = millis();  // Start lockout timer
+                  # Trigger failed start notification
+                  - binary_sensor.template.publish:
+                      id: start_failed
+                      state: ON
+                  - delay: 5s
+                  - binary_sensor.template.publish:
+                      id: start_failed
+                      state: OFF
+                  # Shut down after failed attempts
+                  - script.execute: shutdown_generator
+  
+  # Cooldown sequence before shutdown
+  - id: cooldown_sequence
+    mode: restart
+    then:
+      - logger.log: "Cooldown sequence started"
+      - binary_sensor.template.publish:
+          id: cooldown_active
+          state: ON
+      # Turn off eco mode during cooldown
+      - switch.turn_off: eco_throttle
+      - delay: !lambda 'return id(cooldown_minutes).state * 60000;'
+      - logger.log: "Cooldown complete - shutting down"
+      - binary_sensor.template.publish:
+          id: cooldown_active
+          state: OFF
+      - script.execute: shutdown_generator
+  
+  # Shutdown generator (actual shutdown procedure)
+  - id: shutdown_generator
+    mode: single
+    then:
+      - logger.log: "Stopping generator"
+      - lambda: 'id(is_starting) = false;'
+      - script.stop: start_sequence
+      - script.stop: check_auto_shutdown
+      - script.stop: cooldown_sequence
+      - binary_sensor.template.publish:
+          id: cooldown_active
+          state: OFF
+      - switch.turn_on: start_button
+      - delay: 200ms
+      - switch.turn_off: start_button
+      - delay: 1s
+      # Turn off power (both relays)
+      - switch.turn_off: power_switch  # Open run circuit
+      - delay: 100ms
+      - switch.turn_off: kill_switch   # Close kill circuit (NC reconnects)
+      - switch.turn_off: eco_throttle
+  
+  # Auto-shutdown monitoring script
+  - id: check_auto_shutdown
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            binary_sensor.is_on: generator_running
+      - if:
+          condition:
+            lambda: 'return id(auto_shutdown_hours).state > 0;'
+          then:
+            - logger.log:
+                format: "Auto-shutdown enabled: will stop after %.1f hours"
+                args: ['id(auto_shutdown_hours).state']
+            # Warn 5 minutes before shutdown
+            - delay: !lambda |-
+                float total_seconds = id(auto_shutdown_hours).state * 3600;
+                float warn_seconds = total_seconds - 300;  // 5 min before
+                return max(0.0f, warn_seconds) * 1000;
+            - if:
+                condition:
+                  binary_sensor.is_on: generator_running
+                then:
+                  - logger.log: "Auto-shutdown in 5 minutes"
+                  - binary_sensor.template.publish:
+                      id: shutdown_warning
+                      state: ON
+            - delay: 300000  # 5 minutes
+            - binary_sensor.template.publish:
+                id: shutdown_warning
+                state: OFF
+            - if:
+                condition:
+                  binary_sensor.is_on: generator_running
+                then:
+                  - logger.log: "Auto-shutdown timer expired - stopping generator"
+                  - binary_sensor.template.publish:
+                      id: auto_shutdown_triggered
+                      state: ON
+                  - delay: 2s
+                  - button.press: stop_generator_button
+                  - delay: 5s
+                  - binary_sensor.template.publish:
+                      id: auto_shutdown_triggered
+                      state: OFF
+  
+  # External start trigger (called by CerboGX or other systems)
+  - id: external_start_trigger
+    mode: single
+    then:
+      - logger.log: "External start sequence initiated"
+      - lambda: |-
+          id(is_starting) = true;
+          id(start_attempt) = 0;
+      - script.execute: start_sequence
+
+# Status sensor
+text_sensor:
+  - platform: template
+    name: "Generator Status"
+    id: generator_status
+    icon: "mdi:information"
+    update_interval: 1s
+    lambda: |-
+      if (!id(startup_delay_complete)) {
+        return {"Startup Delay Active"};
+      } else if (id(cooldown_active).state) {
+        return {"Cooldown Active"};
+      } else if (id(is_starting)) {
+        return {"Starting (" + to_string(id(start_attempt)) + "/" + to_string((int)id(retry_attempts).state) + ")"};
+      } else if (id(generator_running).state) {
+        return {"Running"};
+      } else if (id(power_switch).state) {
+        return {"Power ON - Not Running"};
+      } else {
+        return {"Power OFF"};
+      }
+  
+  - platform: template
+    name: "Lockout Status"
+    id: lockout_status
+    icon: "mdi:lock"
+    update_interval: 5s
+    lambda: |-
+      if (id(failed_start_lockout_time) > 0) {
+        unsigned long lockout_duration = id(failed_start_lockout_minutes).state * 60000;
+        unsigned long elapsed = millis() - id(failed_start_lockout_time);
+        if (elapsed < lockout_duration) {
+          unsigned long remaining = (lockout_duration - elapsed) / 1000;
+          return {"Locked: " + to_string(remaining) + "s remaining"};
+        }
+      }
+      return {"Ready"};
+
+# WiFi signal sensor
+sensor:
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+  
+  # INA219 #1 - DC output monitoring (generator running detection)
+  - platform: ina219
+    address: 0x40
+    shunt_resistance: 0.1 ohm
+    current:
+      name: "Generator DC Current"
+      id: dc_current
+    power:
+      name: "Generator DC Power"
+      id: dc_power
+    bus_voltage:
+      name: "Generator DC Voltage"
+      id: dc_voltage
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: 'return x > 10.0;'
+              then:
+                - binary_sensor.template.publish:
+                    id: generator_running
+                    state: ON
+              else:
+                - binary_sensor.template.publish:
+                    id: generator_running
+                    state: OFF
+    shunt_voltage:
+      name: "Generator DC Shunt Voltage"
+    max_voltage: 16V
+    max_current: 10A
+    update_interval: 2s
+  
+  # INA219 #2 - Battery monitoring
+  - platform: ina219
+    address: 0x41
+    shunt_resistance: 0.1 ohm
+    current:
+      name: "Battery Current"
+      id: battery_current
+      filters:
+        - multiply: -1  # Invert if needed for correct charge/discharge direction
+    power:
+      name: "Battery Power"
+      id: battery_power
+    bus_voltage:
+      name: "Battery Voltage"
+      id: battery_voltage
+      unit_of_measurement: "V"
+      device_class: voltage
+      accuracy_decimals: 2
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: 'return x < id(low_voltage_threshold).state && x > 1.0;'
+              then:
+                - binary_sensor.template.publish:
+                    id: low_battery_warning
+                    state: ON
+              else:
+                - if:
+                    condition:
+                      lambda: 'return x >= (id(low_voltage_threshold).state + 0.5);'
+                    then:
+                      - binary_sensor.template.publish:
+                          id: low_battery_warning
+                          state: OFF
+    shunt_voltage:
+      name: "Battery Shunt Voltage"
+    max_voltage: 16V
+    max_current: 5A
+    update_interval: 10s
+  
+  # Current session runtime
+  - platform: template
+    name: "Current Session Runtime"
+    id: session_runtime
+    icon: "mdi:timer-outline"
+    unit_of_measurement: "hrs"
+    accuracy_decimals: 2
+    update_interval: 10s
+    lambda: |-
+      if (id(generator_running).state && id(last_running_state)) {
+        unsigned long runtime_ms = millis() - id(session_start_time);
+        return runtime_ms / 3600000.0;
+      }
+      return 0.0;
+  
+  # Hours until oil change
+  - platform: template
+    name: "Hours Until Oil Change"
+    id: hours_until_maintenance
+    icon: "mdi:oil"
+    unit_of_measurement: "hrs"
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
+      float remaining = id(oil_change_interval).state - hours_since_change;
+      return max(0.0f, remaining);
+  
+  # Battery health percentage
+  - platform: template
+    name: "Battery Health"
+    id: battery_health
+    icon: "mdi:battery-heart-variant"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: |-
+      float voltage = id(battery_voltage).state;
+      // 12.6V = 100%, 11.5V = 0%
+      if (voltage >= 12.6) return 100.0;
+      if (voltage <= 11.5) return 0.0;
+      return ((voltage - 11.5) / (12.6 - 11.5)) * 100.0;
+  
+  # INA219 for DC output monitoring
+  - platform: ina219
+    address: 0x40
+    shunt_resistance: 0.1 ohm
+    current:
+      name: "Generator DC Current"
+      id: dc_current
+    power:
+      name: "Generator DC Power"
+      id: dc_power
+    bus_voltage:
+      name: "Generator DC Voltage"
+      id: dc_voltage
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: 'return x > 10.0;'
+              then:
+                - binary_sensor.template.publish:
+                    id: generator_running
+                    state: ON
+              else:
+                - binary_sensor.template.publish:
+                    id: generator_running
+                    state: OFF
+    shunt_voltage:
+      name: "Generator DC Shunt Voltage"
+    max_voltage: 16V
+    max_current: 10A
+    update_interval: 2s
+
+# Binary sensor to track if generator is running
+binary_sensor:
+  - platform: template
+    name: "Generator Running"
+    id: generator_running
+    icon: "mdi:engine"
+    device_class: running
+    on_press:
+      # Generator just started running
+      then:
+        - logger.log: "Generator detected as running - starting hour meter"
+        - lambda: |-
+            id(session_start_time) = millis();
+            id(last_running_state) = true;
+        # Start auto-shutdown monitoring
+        - script.execute: check_auto_shutdown
+    on_release:
+      # Generator just stopped running
+      then:
+        - logger.log: "Generator stopped - updating hour meter"
+        - script.stop: check_auto_shutdown
+        - lambda: |-
+            if (id(last_running_state)) {
+              // Calculate runtime for this session
+              unsigned long runtime_ms = millis() - id(session_start_time);
+              float runtime_hours = runtime_ms / 3600000.0;
+              
+              // Add to hour meter
+              float new_hours = id(hour_meter).state + runtime_hours;
+              id(hour_meter).publish_state(new_hours);
+              
+              ESP_LOGI("hour_meter", "Session runtime: %.2f hours, Total: %.1f hours", runtime_hours, new_hours);
+              id(last_running_state) = false;
+            }
+        - component.update: hours_until_maintenance
+  
+  # Maintenance reminder
+  - platform: template
+    name: "Oil Change Due"
+    id: oil_change_due
+    icon: "mdi:oil"
+    device_class: problem
+    lambda: |-
+      float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
+      return hours_since_change >= id(oil_change_interval).state;
+  
+  # Failed start notification
+  - platform: template
+    name: "Start Failed"
+    id: start_failed
+    icon: "mdi:alert-circle"
+    device_class: problem
+  
+  # Auto-shutdown notification
+  - platform: template
+    name: "Auto-Shutdown Triggered"
+    id: auto_shutdown_triggered
+    icon: "mdi:timer-off"
+    device_class: running
+  
+  # Cooldown active indicator
+  - platform: template
+    name: "Cooldown Active"
+    id: cooldown_active
+    icon: "mdi:fan"
+    device_class: running
+  
+  # Low battery warning
+  - platform: template
+    name: "Low Battery Warning"
+    id: low_battery_warning
+    icon: "mdi:battery-alert"
+    device_class: problem
+  
+  # Start lockout active
+  - platform: template
+    name: "Start Locked Out"
+    id: start_locked_out
+    icon: "mdi:lock-clock"
+    device_class: problem
+  
+  # Shutdown warning (5 min before auto-shutdown)
+  - platform: template
+    name: "Shutdown Warning"
+    id: shutdown_warning
+    icon: "mdi:alert"
+    device_class: running
+  
+  # External control inputs (Victron CerboGX or other energy management systems)
+  # CerboGX uses single relay with NC/COM/NO for two-wire control
+  - platform: gpio
+    pin:
+      number: GPIO32
+      mode:
+        input: true
+        pullup: true
+      inverted: true  # Active when relay energizes (COM to NO)
+    name: "External Start Request"
+    id: external_start_request
+    icon: "mdi:flash-auto"
+    device_class: power
+    filters:
+      - delayed_on: 100ms  # Debounce
+      - delayed_off: 500ms
+    on_press:
+      then:
+        - logger.log: "External start request received (CerboGX/energy system)"
+        - if:
+            condition:
+              lambda: 'return !id(generator_running).state && !id(is_starting);'
+            then:
+              - logger.log: "Starting generator via external control"
+              - script.execute: external_start_trigger
+    on_release:
+      then:
+        - logger.log: "External start request released (CerboGX/energy system)"
+        - if:
+            condition:
+              lambda: 'return id(generator_running).state || id(is_starting);'
+            then:
+              - logger.log: "Stopping generator via external control"
+              - button.press: stop_generator_button

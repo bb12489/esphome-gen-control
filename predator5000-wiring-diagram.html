@@ -1,0 +1,1587 @@
+            <tr>
+                <td>13</td>
+                <td>Remote start test (observer present)</td>
+                <td>Generator starts successfully</td>
+                <td>Check start sequence timing</td>
+            </tr>
+            <tr>
+                <td>14</td>
+                <td>Remote stop test</td>
+                <td>Generator stops cleanly</td>
+                <td>Verify stop button or power off</td>
+            </tr>
+            <tr>
+                <td>15</td>
+                <td>Hour meter tracking</td>
+                <td>Hours increment during runtime</td>
+                <td>Check session runtime sensor</td>
+            </tr>
+        </table>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 7: Troubleshooting Flowchart -->
+    <div class="diagram-page">
+        <h1>Visual Troubleshooting Guide</h1>
+        
+        <h2>Generator Won't Start - Diagnostic Flow</h2>
+        <div class="svg-container">
+            <svg viewBox="0 0 800 600" style="width: 100%; height: auto;">
+                <!-- Start -->
+                <rect x="300" y="20" width="200" height="50" fill="#f44336" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="50" text-anchor="middle" font-size="14" fill="white" font-weight="bold">Generator Won't Start</text>
+                
+                <!-- Check 1: Relays clicking? -->
+                <line x1="400" y1="70" x2="400" y2="100" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <rect x="300" y="100" width="200" height="60" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="125" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Do relays click when</text>
+                <text x="400" y="145" text-anchor="middle" font-size="12" fill="white" font-weight="bold">pressing Start?</text>
+                
+                <!-- No branch -->
+                <line x1="300" y1="130" x2="150" y2="130" stroke="#000" stroke-width="2"/>
+                <line x1="150" y1="130" x2="150" y2="200" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="220" y="125" font-size="11" font-weight="bold">NO</text>
+                <rect x="50" y="200" width="200" height="60" fill="#ff9800" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="150" y="220" text-anchor="middle" font-size="11" fill="white">Check:</text>
+                <text x="150" y="237" text-anchor="middle" font-size="10" fill="white">• WiFi connected?</text>
+                <text x="150" y="252" text-anchor="middle" font-size="10" fill="white">• 12V power to board?</text>
+                
+                <!-- Yes branch -->
+                <line x1="400" y1="160" x2="400" y2="200" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="420" y="185" font-size="11" font-weight="bold">YES</text>
+                
+                <!-- Check 2: Generator starts manually? -->
+                <rect x="300" y="200" width="200" height="60" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="225" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Does generator start</text>
+                <text x="400" y="245" text-anchor="middle" font-size="12" fill="white" font-weight="bold">with manual button?</text>
+                
+                <!-- No branch - generator problem -->
+                <line x1="500" y1="230" x2="650" y2="230" stroke="#000" stroke-width="2"/>
+                <line x1="650" y1="230" x2="650" y2="300" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="560" y="225" font-size="11" font-weight="bold">NO</text>
+                <rect x="550" y="300" width="200" height="80" fill="#ff9800" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="650" y="320" text-anchor="middle" font-size="11" fill="white">Generator Problem:</text>
+                <text x="650" y="337" text-anchor="middle" font-size="10" fill="white">• Check fuel level</text>
+                <text x="650" y="352" text-anchor="middle" font-size="10" fill="white">• Check battery voltage</text>
+                <text x="650" y="367" text-anchor="middle" font-size="10" fill="white">• Check spark plug</text>
+                
+                <!-- Yes branch -->
+                <line x1="400" y1="260" x2="400" y2="300" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <text x="420" y="285" font-size="11" font-weight="bold">YES</text>
+                
+                <!-- Check 3: Relay wiring -->
+                <rect x="300" y="300" width="200" height="80" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="325" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Check relay wiring:</text>
+                <text x="400" y="345" text-anchor="middle" font-size="10" fill="white">• K1 COM → Red/White?</text>
+                <text x="400" y="360" text-anchor="middle" font-size="10" fill="white">• K1 NO → Black?</text>
+                <text x="400" y="375" text-anchor="middle" font-size="10" fill="white">• Test with multimeter</text>
+                
+                <!-- Check 4: Power switch -->
+                <line x1="400" y1="380" x2="400" y2="420" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <rect x="300" y="420" width="200" height="80" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="445" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Power switch working?</text>
+                <text x="400" y="465" text-anchor="middle" font-size="10" fill="white">K2 & K3 both energize</text>
+                <text x="400" y="480" text-anchor="middle" font-size="10" fill="white">before start attempt?</text>
+                
+                <!-- Final solution -->
+                <line x1="400" y1="500" x2="400" y2="540" stroke="#000" stroke-width="2" marker-end="url(#arrowhead)"/>
+                <rect x="250" y="540" width="300" height="50" fill="#4CAF50" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="560" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Adjust "Starter Engagement Time"</text>
+                <text x="400" y="578" text-anchor="middle" font-size="11" fill="white">Try increasing to 5-6 seconds</text>
+                
+                <!-- Arrow marker definition -->
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                        <polygon points="0 0, 10 3, 0 6" fill="#000"/>
+                    </marker>
+                </defs>
+            </svg>
+        </div>
+        
+        <h2>Generator Not Detected as Running</h2>
+        <div class="svg-container">
+            <svg viewBox="0 0 800 500" style="width: 100%; height: auto;">
+                <!-- Start -->
+                <rect x="250" y="20" width="300" height="50" fill="#f44336" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="45" text-anchor="middle" font-size="14" fill="white" font-weight="bold">Generator Running But Not Detected</text>
+                
+                <!-- Check 1 -->
+                <line x1="400" y1="70" x2="400" y2="100" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <rect x="250" y="100" width="300" height="60" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="125" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Check "DC Voltage" sensor in web UI</text>
+                <text x="400" y="145" text-anchor="middle" font-size="11" fill="white">Should show 12-14V when running</text>
+                
+                <!-- Voltage OK? -->
+                <line x1="400" y1="160" x2="400" y2="190" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <rect x="300" y="190" width="200" height="50" fill="#2196F3" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="220" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Voltage showing correctly?</text>
+                
+                <!-- No voltage -->
+                <line x1="300" y1="215" x2="150" y2="215" stroke="#000" stroke-width="2"/>
+                <line x1="150" y1="215" x2="150" y2="270" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <text x="220" y="210" font-size="11" font-weight="bold">NO (0V)</text>
+                <rect x="50" y="270" width="200" height="100" fill="#ff9800" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="150" y="290" text-anchor="middle" font-size="11" fill="white">INA219 Wiring Issue:</text>
+                <text x="150" y="310" text-anchor="middle" font-size="10" fill="white">• VIN+ to DC output +?</text>
+                <text x="150" y="327" text-anchor="middle" font-size="10" fill="white">• VIN- to DC output -?</text>
+                <text x="150" y="344" text-anchor="middle" font-size="10" fill="white">• Connected to receptacle,</text>
+                <text x="150" y="361" text-anchor="middle" font-size="10" fill="white">  not battery?</text>
+                
+                <!-- Voltage OK -->
+                <line x1="400" y1="240" x2="400" y2="280" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <text x="420" y="265" font-size="11" font-weight="bold">YES</text>
+                <rect x="300" y="280" width="200" height="80" fill="#ff9800" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="305" text-anchor="middle" font-size="11" fill="white">Check threshold setting:</text>
+                <text x="400" y="325" text-anchor="middle" font-size="10" fill="white">Code detects voltage > 10V</text>
+                <text x="400" y="342" text-anchor="middle" font-size="10" fill="white">as "running". Verify DC voltage</text>
+                <text x="400" y="359" text-anchor="middle" font-size="10" fill="white">sensor reads above 10V</text>
+                
+                <!-- I2C issue -->
+                <line x1="500" y1="215" x2="650" y2="215" stroke="#000" stroke-width="2"/>
+                <line x1="650" y1="215" x2="650" y2="270" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <text x="560" y="210" font-size="11" font-weight="bold">ERROR</text>
+                <rect x="550" y="270" width="200" height="100" fill="#ff9800" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="650" y="290" text-anchor="middle" font-size="11" fill="white">I2C Communication Issue:</text>
+                <text x="650" y="310" text-anchor="middle" font-size="10" fill="white">• SDA → GPIO6?</text>
+                <text x="650" y="327" text-anchor="middle" font-size="10" fill="white">• SCL → GPIO7?</text>
+                <text x="650" y="344" text-anchor="middle" font-size="10" fill="white">• VCC → 3.3V?</text>
+                <text x="650" y="361" text-anchor="middle" font-size="10" fill="white">• GND connected?</text>
+                
+                <!-- Solution -->
+                <line x1="400" y1="360" x2="400" y2="400" stroke="#000" stroke-width="2" marker-end="url(#arrowhead2)"/>
+                <rect x="250" y="400" width="300" height="60" fill="#4CAF50" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="425" text-anchor="middle" font-size="12" fill="white" font-weight="bold">Check ESPHome logs for I2C errors</text>
+                <text x="400" y="445" text-anchor="middle" font-size="11" fill="white">INA219 should appear at address 0x40</text>
+                
+                <defs>
+                    <marker id="arrowhead2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                        <polygon points="0 0, 10 3, 0 6" fill="#000"/>
+                    </marker>
+                </defs>
+            </svg>
+        </div>
+        
+        <h2>Common Wiring Mistakes</h2>
+        <table>
+            <tr>
+                <th style="width: 35%;">Mistake</th>
+                <th style="width: 35%;">Symptom</th>
+                <th style="width: 30%;">Fix</th>
+            </tr>
+            <tr>
+                <td>K2 wired to NO instead of NC</td>
+                <td>Generator stuck in OFF state, won't power on</td>
+                <td>Move wire from NO to NC terminal on K2</td>
+            </tr>
+            <tr>
+                <td>INA219 connected to battery instead of DC output</td>
+                <td>"Generator Running" always shows ON</td>
+                <td>Rewire VIN+/VIN- to DC output receptacle</td>
+            </tr>
+            <tr>
+                <td>SDA and SCL swapped</td>
+                <td>INA219 not detected, I2C errors in log</td>
+                <td>Swap the two wires: SDA↔GPIO6, SCL↔GPIO7</td>
+            </tr>
+            <tr>
+                <td>K1 COM and NO reversed</td>
+                <td>Start button does nothing</td>
+                <td>Swap the two wires on K1 terminals</td>
+            </tr>
+            <tr>
+                <td>Power switch terminals 1-2 vs 5-6 confused</td>
+                <td>Power switch reversed (ON=OFF, OFF=ON)</td>
+                <td>Verify terminal numbers on actual switch</td>
+            </tr>
+            <tr>
+                <td>No fuse in power line</td>
+                <td>Fire hazard if short occurs</td>
+                <td>Add 5A fuse immediately</td>
+            </tr>
+            <tr>
+                <td>3.3V instead of 12V to board power</td>
+                <td>Board won't power on or relays won't click</td>
+                <td>Verify 12V from battery to V+ terminal</td>
+            </tr>
+            <tr>
+                <td>Loose crimp connections</td>
+                <td>Intermittent operation, random failures</td>
+                <td>Re-crimp or solder all connections</td>
+            </tr>
+        </table>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 8: Installation Photos Reference -->
+    <div class="diagram-page">
+        <h1>Installation Best Practices</h1>
+        
+        <h2>Mounting Recommendations</h2>
+        <div class="component-box">
+            <div class="component-title">Bevrlink Board Placement</div>
+            <ul style="margin: 10px 0;">
+                <li>✓ Mount inside weatherproof enclosure if outdoors</li>
+                <li>✓ Keep away from hot engine parts (minimum 12 inches)</li>
+                <li>✓ Ensure good ventilation for relay heat dissipation</li>
+                <li>✓ Secure with standoffs to prevent vibration damage</li>
+                <li>✓ Position for easy access to USB port for troubleshooting</li>
+                <li>✓ Route wires with strain relief to prevent pulling</li>
+            </ul>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Wire Routing Best Practices</div>
+            <ul style="margin: 10px 0;">
+                <li>✓ Keep power wires (12V) separate from signal wires (I2C)</li>
+                <li>✓ Use cable ties every 6-8 inches for secure routing</li>
+                <li>✓ Avoid sharp bends that could damage wire insulation</li>
+                <li>✓ Keep wires away from moving parts (fan, pulleys, etc.)</li>
+                <li>✓ Use grommets when passing through metal panels</li>
+                <li>✓ Label both ends of every wire for future maintenance</li>
+                <li>✓ Leave 2-3 inches of slack at each connection for service</li>
+                <li>✓ Use different colors for each circuit when possible</li>
+            </ul>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Connection Quality Checklist</div>
+            <ul style="margin: 10px 0;">
+                <li>✓ Strip exactly 1/4" of insulation (not more, not less)</li>
+                <li>✓ Crimp connections should pass tug test (pull firmly)</li>
+                <li>✓ Solder joints should be shiny, not dull or cold</li>
+                <li>✓ Heat shrink tubing should cover entire connection + 1/4" wire</li>
+                <li>✓ No stray wire strands outside connections</li>
+                <li>✓ Screw terminals tightened to manufacturer spec</li>
+                <li>✓ Test continuity with multimeter before final assembly</li>
+            </ul>
+        </div>
+        
+        <h2>Safety Labels to Post</h2>
+        <div style="border: 3px solid #f44336; padding: 20px; margin: 20px 0; background: #fff;">
+            <div style="text-align: center; font-size: 24px; font-weight: bold; color: #f44336; margin-bottom: 10px;">
+                ⚠️ WARNING ⚠️
+            </div>
+            <div style="text-align: center; font-size: 18px; font-weight: bold; margin-bottom: 15px;">
+                REMOTE START ENABLED
+            </div>
+            <div style="font-size: 14px; line-height: 1.8;">
+                <strong>GENERATOR MAY START AUTOMATICALLY WITHOUT WARNING</strong><br>
+                <br>
+                • Ensure area is clear before system activation<br>
+                • Manual emergency stop: [Location of stop button]<br>
+                • In emergency, turn fuel valve OFF<br>
+                • System installed: [Date]<br>
+                • Installer: [Your name/contact]<br>
+                <br>
+                <strong>Web Interface:</strong> http://[IP-ADDRESS]<br>
+                <strong>Fallback WiFi:</strong> "Generator Fallback" / generator123
+            </div>
+        </div>
+        
+        <h2>Maintenance Schedule Quick Reference</h2>
+        <table>
+            <tr>
+                <th>Interval</th>
+                <th>Tasks</th>
+            </tr>
+            <tr>
+                <td><strong>Weekly</strong><br>(if used frequently)</td>
+                <td>
+                    • Check physical connections secure<br>
+                    • Verify web interface accessible<br>
+                    • Test emergency stop
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Monthly</strong></td>
+                <td>
+                    • Test full start/stop cycle<br>
+                    • Verify all relays clicking<br>
+                    • Check for loose wires or corrosion<br>
+                    • Test eco throttle function
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Every 100 Hours</strong><br>(with oil change)</td>
+                <td>
+                    • Press "Reset Oil Change Reminder"<br>
+                    • Inspect all wiring for wear<br>
+                    • Check relay contacts for pitting<br>
+                    • Test failed start lockout<br>
+                    • Verify auto-shutdown working
+                </td>
+            </tr>
+            <tr>
+                <td><strong>Annually</strong></td>
+                <td>
+                    • Re-apply heat shrink where degraded<br>
+                    • Check fuse holder for corrosion<br>
+                    • Extended runtime test (8+ hours)<br>
+                    • Verify all safety features<br>
+                    • Update firmware if available
+                </td>
+            </tr>
+        </table>
+        
+        <h2>Emergency Contact Information</h2>
+        <div class="component-box">
+            <div class="component-title">Keep This Information Posted Near Generator</div>
+            <table style="margin: 10px 0;">
+                <tr>
+                    <td style="width: 40%;"><strong>Emergency Services:</strong></td>
+                    <td>911</td>
+                </tr>
+                <tr>
+                    <td><strong>Poison Control (CO):</strong></td>
+                    <td>1-800-222-1222</td>
+                </tr>
+                <tr>
+                    <td><strong>Electrician:</strong></td>
+                    <td>[Your electrician's number]</td>
+                </tr>
+                <tr>
+                    <td><strong>Generator Service:</strong></td>
+                    <td>[Service company number]</td>
+                </tr>
+                <tr>
+                    <td><strong>System Installer:</strong></td>
+                    <td>[Your contact info]</td>
+                </tr>
+                <tr>
+                    <td><strong>Web Interface URL:</strong></td>
+                    <td>http://[IP-ADDRESS]</td>
+                </tr>
+                <tr>
+                    <td><strong>Fallback WiFi:</strong></td>
+                    <td>SSID: "Generator Fallback"<br>Password: generator123</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 9: Quick Start Guide -->
+    <div class="diagram-page">
+        <h1>Quick Start Guide - First Use</h1>
+        
+        <div style="background: #e3f2fd; border-left: 5px solid #2196F3; padding: 20px; margin: 20px 0;">
+            <h3 style="margin-top: 0; color: #1565c0;">✓ BEFORE YOU BEGIN</h3>
+            <p style="font-size: 14px; margin: 5px 0;">This guide assumes you have:</p>
+            <ul style="margin: 10px 0;">
+                <li>Completed all wiring per diagram</li>
+                <li>Passed all testing steps</li>
+                <li>Flashed ESPHome firmware to Bevrlink</li>
+                <li>Generator is outdoors in well-ventilated area</li>
+                <li>Fuel tank is full, oil level correct</li>
+            </ul>
+        </div>
+        
+        <h2>Step-by-Step First Start</h2>
+        
+        <div class="component-box" style="background: #fff3cd;">
+            <div class="component-title" style="color: #ff6f00;">Step 1: Power On System</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li>Ensure generator battery is fully charged (12.6V+)</li>
+                <li>Reconnect battery negative terminal if disconnected</li>
+                <li>Bevrlink board should power up (LED lights)</li>
+                <li>Wait 60 seconds for startup delay to complete</li>
+            </ol>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Step 2: Connect to Web Interface</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li>Find IP address in your router or ESPHome logs</li>
+                <li>Open web browser on phone/computer</li>
+                <li>Navigate to: <code>http://[IP-ADDRESS]</code></li>
+                <li>Verify all sensors and controls visible</li>
+            </ol>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Step 3: Configure Initial Settings</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li><strong>Generator Hour Meter:</strong> Set to current hours from generator's meter</li>
+                <li><strong>Last Oil Change:</strong> Set to hours when oil was last changed</li>
+                <li><strong>Oil Change Interval:</strong> Leave at 100 hours</li>
+                <li><strong>Auto-Shutdown Timer:</strong> Set to 0 (disabled) for first test</li>
+                <li><strong>Start Retry Attempts:</strong> Leave at 2</li>
+                <li><strong>Starter Engagement Time:</strong> Leave at 3 seconds initially</li>
+            </ol>
+        </div>
+        
+        <div class="component-box" style="background: #ffebee;">
+            <div class="component-title" style="color: #c62828;">Step 4: First Remote Start (Have Observer Present!)</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li>Verify "Generator Status" shows "Power OFF"</li>
+                <li>Verify "Lockout Status" shows "Ready" (not locked out)</li>
+                <li>Have someone stand near generator for safety</li>
+                <li>Click <strong>"Start Generator"</strong> button</li>
+                <li>Watch status change to "Starting (1/2)"</li>
+                <li>Generator should power on, then starter engages</li>
+                <li>When running, status changes to "Running"</li>
+                <li>"Generator Running" sensor shows ON</li>
+                <li>"DC Voltage" shows 12-14V</li>
+                <li>"Current Session Runtime" begins counting</li>
+            </ol>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Step 5: Monitor Operation</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li>Let generator run for 5 minutes</li>
+                <li>Verify "Current Session Runtime" incrementing</li>
+                <li>Check "DC Voltage" stable around 13-14V</li>
+                <li>Listen for normal operation (no unusual sounds)</li>
+                <li>Verify eco throttle works if wired (toggle on/off)</li>
+            </ol>
+        </div>
+        
+        <div class="component-box">
+            <div class="component-title">Step 6: First Remote Stop</div>
+            <ol style="margin: 10px 0; line-height: 1.8;">
+                <li>Click <strong>"Stop Generator"</strong> button</li>
+                <li>If cooldown enabled, status shows "Cooldown Active"</li>
+                <li>Generator runs for cooldown period (default 3 min)</li>
+                <li>Then automatically shuts down</li>
+                <li>"Generator Running" changes to OFF</li>
+                <li>"DC Voltage" drops to 0V</li>
+                <li>Session runtime added to hour meter</li>
+            </ol>
+        </div>
+        
+        <h2>Verification Checklist</h2>
+        <table>
+            <tr>
+                <th style="width: 60%;">Check</th>
+                <th style="width: 20%;">Expected</th>
+                <th style="width: 20%;">✓</th>
+            </tr>
+            <tr>
+                <td>Generator started on first attempt</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>"Generator Running" detected correctly</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>DC Voltage reads 12-14V when running</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>Hour meter incremented during session</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>Remote stop worked correctly</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>Cooldown period functioned (if enabled)</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>Eco throttle toggles engine speed (if wired)</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>Manual controls still work normally</td>
+                <td>YES</td>
+                <td>☐</td>
+            </tr>
+            <tr>
+                <td>No<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predator 5000 Remote Start Wiring Diagram</title>
+    <style>
+        @media print {
+            body { margin: 0; }
+            .no-print { display: none; }
+            .page-break { page-break-after: always; }
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .print-button {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 30px;
+            background: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            z-index: 1000;
+        }
+        
+        .print-button:hover {
+            background: #1976D2;
+        }
+        
+        .diagram-page {
+            background: white;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #2196F3;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        
+        h2 {
+            color: #444;
+            background: #e3f2fd;
+            padding: 10px;
+            border-left: 5px solid #2196F3;
+            margin-top: 30px;
+        }
+        
+        .warning-box {
+            background: #fff3cd;
+            border: 2px solid #ff9800;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        
+        .warning-box h3 {
+            color: #ff6f00;
+            margin-top: 0;
+        }
+        
+        .component-box {
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 20px 0;
+            background: #fff;
+        }
+        
+        .component-title {
+            font-weight: bold;
+            font-size: 18px;
+            color: #2196F3;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 5px;
+        }
+        
+        .terminal {
+            display: inline-block;
+            padding: 5px 12px;
+            margin: 5px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-family: monospace;
+        }
+        
+        .wire {
+            height: 3px;
+            margin: 10px 0;
+            position: relative;
+        }
+        
+        .wire-label {
+            position: absolute;
+            top: -20px;
+            background: white;
+            padding: 2px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+        }
+        
+        .red { background: #f44336; color: white; }
+        .black { background: #212121; color: white; }
+        .grey { background: #9e9e9e; color: white; }
+        .red-white { background: linear-gradient(to right, #f44336 50%, white 50%); color: black; border: 1px solid #333; }
+        .yellow { background: #ffeb3b; color: black; }
+        .blue { background: #2196F3; color: white; }
+        .green { background: #4CAF50; color: white; }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        th {
+            background: #2196F3;
+            color: white;
+        }
+        
+        tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+        
+        .connection-diagram {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .svg-container {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            background: white;
+            margin: 20px 0;
+        }
+        
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin: 20px 0;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 5px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .legend-color {
+            width: 40px;
+            height: 20px;
+            border: 1px solid #333;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <button class="print-button no-print" onclick="window.print()">🖨️ Print Diagram</button>
+    
+    <!-- Page 1: Overview and Legend -->
+    <div class="diagram-page">
+        <h1>🔌 Predator 5000 Generator Remote Start System</h1>
+        <h2>Complete Wiring Diagram</h2>
+        
+        <div class="warning-box">
+            <h3>⚠️ SAFETY WARNING</h3>
+            <ul>
+                <li><strong>DISCONNECT BATTERY</strong> before making any connections</li>
+                <li>Generator produces 120V AC which can be <strong>LETHAL</strong></li>
+                <li>Never run generator indoors - <strong>CARBON MONOXIDE HAZARD</strong></li>
+                <li>Install 5A fuse in positive power wire for fire protection</li>
+                <li>Double-check all connections before powering on</li>
+                <li>Test with multimeter for shorts before connecting battery</li>
+            </ul>
+        </div>
+        
+        <h2>Wire Color Legend</h2>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color red"></div>
+                <span><strong>Red:</strong> Power Switch Terminal 2</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color red-white"></div>
+                <span><strong>Red/White:</strong> Power Switch Term 1, Start Button</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color black"></div>
+                <span><strong>Black:</strong> Ground, Start Button, Kill Circuit</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color grey"></div>
+                <span><strong>Grey:</strong> Power Switch Terminal 6</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color yellow"></div>
+                <span><strong>Yellow:</strong> I2C SDA Signal</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color blue"></div>
+                <span><strong>Blue:</strong> I2C SCL Signal</span>
+            </div>
+        </div>
+        
+        <h2>Components Required</h2>
+        <table>
+            <tr>
+                <td>GND</td>
+                <td>Bevrlink Ground</td>
+                <td class="terminal black">Black</td>
+                <td>22-24 AWG</td>
+            </tr>
+            <tr>
+                <td>SDA</td>
+                <td>Bevrlink GPIO6</td>
+                <td class="terminal yellow">Yellow</td>
+                <td>22-24 AWG</td>
+            </tr>
+            <tr>
+                <td>SCL</td>
+                <td>Bevrlink GPIO7</td>
+                <td class="terminal blue">Blue</td>
+                <td>22-24 AWG</td>
+            </tr>
+        </table>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 5: Complete System Wiring -->
+    <div class="diagram-page">
+        <h1>Complete System Wiring Diagram</h1>
+        
+        <div class="svg-container">
+            <svg viewBox="0 0 1000 1200" style="width: 100%; height: auto;">
+                <!-- Generator Battery -->
+                <rect x="50" y="50" width="150" height="100" fill="#212121" stroke="#f44336" stroke-width="3" rx="5"/>
+                <text x="125" y="75" text-anchor="middle" font-size="14" fill="white" font-weight="bold">GENERATOR</text>
+                <text x="125" y="95" text-anchor="middle" font-size="14" fill="white" font-weight="bold">12V BATTERY</text>
+                <circle cx="80" cy="125" r="8" fill="#f44336"/>
+                <text x="95" y="130" fill="#f44336" font-size="12" font-weight="bold">+</text>
+                <circle cx="170" cy="125" r="8" fill="#2196F3"/>
+                <text x="155" y="130" fill="#2196F3" font-size="12" font-weight="bold">−</text>
+                
+                <!-- Fuse -->
+                <rect x="80" y="180" width="60" height="30" fill="#ffeb3b" stroke="#000" stroke-width="2" rx="3"/>
+                <text x="110" y="200" text-anchor="middle" font-size="11" font-weight="bold">5A FUSE</text>
+                
+                <!-- Power lines from battery -->
+                <line x1="80" y1="125" x2="80" y2="180" stroke="#f44336" stroke-width="4"/>
+                <line x1="170" y1="125" x2="170" y2="300" stroke="#212121" stroke-width="4"/>
+                
+                <!-- Bevrlink Board (center) -->
+                <rect x="350" y="250" width="300" height="500" fill="#1b5e20" stroke="#000" stroke-width="4" rx="10"/>
+                <text x="500" y="235" text-anchor="middle" font-size="18" font-weight="bold">BEVRLINK RELAY BOARD</text>
+                
+                <!-- Power connections to Bevrlink -->
+                <line x1="110" y1="210" x2="350" y2="290" stroke="#f44336" stroke-width="4"/>
+                <text x="230" y="250" font-size="11" font-weight="bold" fill="#f44336">+12V (Fused)</text>
+                <line x1="170" y1="300" x2="350" y2="310" stroke="#212121" stroke-width="4"/>
+                <text x="260" y="310" font-size="11" font-weight="bold">GND</text>
+                
+                <!-- Board sections -->
+                <text x="500" y="280" text-anchor="middle" font-size="12" fill="white" font-weight="bold">POWER IN</text>
+                <circle cx="370" cy="295" r="5" fill="#f44336"/>
+                <circle cx="630" cy="295" r="5" fill="#212121"/>
+                
+                <!-- K1 Section -->
+                <rect x="370" y="330" width="260" height="60" fill="#c62828" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="350" text-anchor="middle" font-size="13" fill="white" font-weight="bold">K1 (GPIO10) - START BUTTON</text>
+                <circle cx="385" cy="370" r="4" fill="white"/>
+                <text x="395" y="375" fill="white" font-size="10">COM</text>
+                <circle cx="615" cy="370" r="4" fill="white"/>
+                <text x="575" y="375" fill="white" font-size="10">NO</text>
+                
+                <!-- K2 Section -->
+                <rect x="370" y="400" width="260" height="60" fill="#6a1b9a" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="420" text-anchor="middle" font-size="13" fill="white" font-weight="bold">K2 (GPIO11) - KILL CIRCUIT</text>
+                <circle cx="385" cy="440" r="4" fill="white"/>
+                <text x="395" y="445" fill="white" font-size="10">COM</text>
+                <circle cx="615" cy="440" r="4" fill="white"/>
+                <text x="575" y="445" fill="white" font-size="10">NC ⚠</text>
+                
+                <!-- K3 Section -->
+                <rect x="370" y="470" width="260" height="60" fill="#1565c0" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="490" text-anchor="middle" font-size="13" fill="white" font-weight="bold">K3 (GPIO22) - RUN CIRCUIT</text>
+                <circle cx="385" cy="510" r="4" fill="white"/>
+                <text x="395" y="515" fill="white" font-size="10">COM</text>
+                <circle cx="615" cy="510" r="4" fill="white"/>
+                <text x="575" y="515" fill="white" font-size="10">NO</text>
+                
+                <!-- K4 Section -->
+                <rect x="370" y="540" width="260" height="60" fill="#2e7d32" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="560" text-anchor="middle" font-size="13" fill="white" font-weight="bold">K4 (GPIO23) - ECO THROTTLE</text>
+                <circle cx="385" cy="580" r="4" fill="white"/>
+                <text x="395" y="585" fill="white" font-size="10">COM</text>
+                <circle cx="615" cy="580" r="4" fill="white"/>
+                <text x="575" y="585" fill="white" font-size="10">NO</text>
+                
+                <!-- I2C Section -->
+                <rect x="370" y="620" width="260" height="50" fill="#0d47a1" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="640" text-anchor="middle" font-size="12" fill="white" font-weight="bold">I2C BUS</text>
+                <circle cx="420" cy="655" r="4" fill="#ffeb3b"/>
+                <text x="430" y="660" fill="white" font-size="10">SDA</text>
+                <circle cx="580" cy="655" r="4" fill="#2196F3"/>
+                <text x="550" y="660" fill="white" font-size="10">SCL</text>
+                
+                <!-- 3.3V Section -->
+                <rect x="370" y="680" width="260" height="50" fill="#424242" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="500" y="700" text-anchor="middle" font-size="12" fill="white" font-weight="bold">3.3V OUT</text>
+                <circle cx="450" cy="715" r="4" fill="#f44336"/>
+                <text x="460" y="720" fill="white" font-size="10">3.3V</text>
+                <circle cx="550" cy="715" r="4" fill="#212121"/>
+                <text x="530" y="720" fill="white" font-size="10">GND</text>
+                
+                <!-- Generator Controls (right side) -->
+                <!-- Start Button -->
+                <rect x="750" y="330" width="120" height="60" fill="#ffeb3b" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="810" y="350" text-anchor="middle" font-size="11" font-weight="bold">START</text>
+                <text x="810" y="365" text-anchor="middle" font-size="11" font-weight="bold">BUTTON</text>
+                <circle cx="770" cy="375" r="4" fill="#000"/>
+                <circle cx="850" cy="375" r="4" fill="#000"/>
+                
+                <!-- Power Switch -->
+                <rect x="750" y="400" width="120" height="130" fill="#e0e0e0" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="810" y="420" text-anchor="middle" font-size="11" font-weight="bold">POWER</text>
+                <text x="810" y="435" text-anchor="middle" font-size="11" font-weight="bold">SWITCH</text>
+                <circle cx="770" cy="455" r="4" fill="#000"/>
+                <text x="785" y="460" font-size="9">T1</text>
+                <circle cx="770" cy="475" r="4" fill="#000"/>
+                <text x="785" y="480" font-size="9">T2</text>
+                <circle cx="770" cy="495" r="4" fill="#000"/>
+                <text x="785" y="500" font-size="9">T5</text>
+                <circle cx="770" cy="515" r="4" fill="#000"/>
+                <text x="785" y="520" font-size="9">T6</text>
+                
+                <!-- Eco Switch -->
+                <rect x="750" y="540" width="120" height="60" fill="#4CAF50" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="810" y="560" text-anchor="middle" font-size="11" font-weight="bold" fill="white">ECO</text>
+                <text x="810" y="575" text-anchor="middle" font-size="11" font-weight="bold" fill="white">THROTTLE</text>
+                <circle cx="770" cy="585" r="4" fill="#000"/>
+                <circle cx="850" cy="585" r="4" fill="#000"/>
+                
+                <!-- INA219 Sensor (bottom) -->
+                <rect x="350" y="850" width="150" height="180" fill="#8e24aa" stroke="#000" stroke-width="3" rx="5"/>
+                <text x="425" y="835" text-anchor="middle" font-size="14" font-weight="bold">INA219</text>
+                <text x="425" y="875" text-anchor="middle" font-size="10" fill="white" font-weight="bold">V/I SENSOR</text>
+                <circle cx="370" cy="895" r="4" fill="#f44336"/>
+                <text x="380" y="900" fill="white" font-size="9">VIN+</text>
+                <circle cx="370" cy="915" r="4" fill="#212121"/>
+                <text x="380" y="920" fill="white" font-size="9">VIN-</text>
+                <circle cx="370" cy="955" r="4" fill="#f44336"/>
+                <text x="380" y="960" fill="white" font-size="9">VCC</text>
+                <circle cx="370" cy="975" r="4" fill="#212121"/>
+                <text x="380" y="980" fill="white" font-size="9">GND</text>
+                <circle cx="370" cy="995" r="4" fill="#ffeb3b"/>
+                <text x="380" y="1000" fill="white" font-size="9">SDA</text>
+                <circle cx="370" cy="1015" r="4" fill="#2196F3"/>
+                <text x="380" y="1020" fill="white" font-size="9">SCL</text>
+                
+                <!-- DC Output Receptacle -->
+                <rect x="100" y="900" width="120" height="80" fill="#ff6f00" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="160" y="920" text-anchor="middle" font-size="10" fill="white" font-weight="bold">GENERATOR</text>
+                <text x="160" y="935" text-anchor="middle" font-size="10" fill="white" font-weight="bold">DC OUTPUT</text>
+                <circle cx="130" cy="960" r="5" fill="#f44336"/>
+                <text x="145" y="965" fill="white" font-size="9">+12V</text>
+                <circle cx="190" cy="960" r="5" fill="#212121"/>
+                <text x="175" y="965" fill="white" font-size="9">GND</text>
+                
+                <!-- Connection Lines - K1 to Start Button -->
+                <line x1="385" y1="370" x2="770" y2="375" stroke="#f44336" stroke-width="3" opacity="0.7"/>
+                <text x="575" y="365" font-size="9" fill="#f44336" font-weight="bold">Red/White</text>
+                <line x1="615" y1="370" x2="850" y2="375" stroke="#212121" stroke-width="3" opacity="0.7"/>
+                <text x="730" y="365" font-size="9" font-weight="bold">Black</text>
+                
+                <!-- Connection Lines - K2 to Power Switch T5/T6 -->
+                <line x1="385" y1="440" x2="770" y2="495" stroke="#212121" stroke-width="3" opacity="0.7"/>
+                <text x="575" y="465" font-size="9" font-weight="bold">Black</text>
+                <line x1="615" y1="440" x2="770" y2="515" stroke="#9e9e9e" stroke-width="3" opacity="0.7"/>
+                <text x="690" y="480" font-size="9" fill="#666" font-weight="bold">Grey (NC)</text>
+                
+                <!-- Connection Lines - K3 to Power Switch T1/T2 -->
+                <line x1="385" y1="510" x2="770" y2="475" stroke="#f44336" stroke-width="3" opacity="0.7"/>
+                <text x="575" y="495" font-size="9" fill="#f44336" font-weight="bold">Red</text>
+                <line x1="615" y1="510" x2="770" y2="455" stroke="#f44336" stroke-width="3" opacity="0.7"/>
+                <text x="690" y="485" font-size="9" fill="#f44336" font-weight="bold">Red/White</text>
+                
+                <!-- Connection Lines - K4 to Eco Switch -->
+                <line x1="385" y1="580" x2="770" y2="585" stroke="#4CAF50" stroke-width="3" opacity="0.7"/>
+                <text x="575" y="575" font-size="9" fill="#2e7d32" font-weight="bold">Eco Wire 1</text>
+                <line x1="615" y1="580" x2="850" y2="585" stroke="#4CAF50" stroke-width="3" opacity="0.7"/>
+                <text x="730" y="575" font-size="9" fill="#2e7d32" font-weight="bold">Eco Wire 2</text>
+                
+                <!-- INA219 to DC Output -->
+                <line x1="130" y1="960" x2="370" y2="895" stroke="#f44336" stroke-width="3"/>
+                <text x="250" y="925" font-size="9" fill="#f44336" font-weight="bold">+12V</text>
+                <line x1="190" y1="960" x2="370" y2="915" stroke="#212121" stroke-width="3"/>
+                <text x="280" y="940" font-size="9" font-weight="bold">GND</text>
+                
+                <!-- INA219 to Bevrlink -->
+                <line x1="370" y1="955" x2="450" y2="715" stroke="#f44336" stroke-width="2" stroke-dasharray="3,3"/>
+                <line x1="370" y1="975" x2="550" y2="715" stroke="#212121" stroke-width="2" stroke-dasharray="3,3"/>
+                <line x1="370" y1="995" x2="420" y2="655" stroke="#ffeb3b" stroke-width="2" stroke-dasharray="3,3"/>
+                <line x1="370" y1="1015" x2="580" y2="655" stroke="#2196F3" stroke-width="2" stroke-dasharray="3,3"/>
+                
+                <!-- Labels -->
+                <text x="500" y="1100" text-anchor="middle" font-size="16" font-weight="bold">COMPLETE SYSTEM WIRING</text>
+                <text x="500" y="1120" text-anchor="middle" font-size="11">Solid lines = Relay connections | Dashed lines = I2C & Power | Dotted lines = External Control</text>
+                
+                <!-- External Control Inputs (New) -->
+                <rect x="100" y="1050" width="200" height="100" fill="#ff6f00" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="200" y="1070" text-anchor="middle" font-size="10" fill="white" font-weight="bold">VICTRON CERBO GX</text>
+                <text x="200" y="1085" text-anchor="middle" font-size="9" fill="white" font-weight="bold">(Optional External Control)</text>
+                <text x="200" y="1100" text-anchor="middle" font-size="8" fill="white">Generator Relay: NC/COM/NO</text>
+                <circle cx="150" cy="1115" r="4" fill="#000"/>
+                <text x="165" y="1120" fill="white" font-size="9">COM</text>
+                <circle cx="250" cy="1115" r="4" fill="#000"/>
+                <text x="215" y="1120" fill="white" font-size="9">NO</text>
+                <text x="120" y="1135" fill="white" font-size="8">(NC not used)</text>
+                
+                <!-- External control connections to Bevrlink (2-wire system) -->
+                <line x1="150" y1="1115" x2="550" y2="715" stroke="#212121" stroke-width="3" stroke-dasharray="5,5"/>
+                <text x="350" y="915" font-size="9" font-weight="bold">COM → GND</text>
+                <line x1="250" y1="1115" x2="370" y2="730" stroke="#ffeb3b" stroke-width="3" stroke-dasharray="5,5"/>
+                <text x="310" y="925" font-size="9" fill="#ffeb3b" font-weight="bold">NO → GPIO32</text>
+                <text x="200" y="1145" text-anchor="middle" font-size="7" fill="white" font-style="italic">Relay ON = Start | Relay OFF = Stop</text>
+            </svg>
+        </div>
+        
+        <div class="warning-box">
+            <h3>⚠️ WIRING CHECKLIST BEFORE POWER-ON</h3>
+            <ul>
+                <li>✓ Battery negative terminal disconnected during installation</li>
+                <li>✓ 5A fuse installed in positive power wire</li>
+                <li>✓ All relay connections secure and insulated</li>
+                <li>✓ K2 connected to NC terminal (not NO!)</li>
+                <li>✓ INA219 #1 connected to DC output receptacle (not battery)</li>
+                <li>✓ INA219 #2 connected to battery terminals</li>
+                <li>✓ INA219 #2 has A0 bridge for address 0x41</li>
+                <li>✓ I2C wires: SDA to GPIO6, SCL to GPIO7</li>
+                <li>✓ External control (if used): CerboGX COM→GND, NO→GPIO32</li>
+                <li>✓ No exposed wire or loose connections</li>
+                <li>✓ Multimeter test for shorts to ground = PASS</li>
+                <li>✓ All wire connections labeled</li>
+                <li>✓ Generator in well-ventilated outdoor area</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 6: Connection Reference Table -->
+    <div class="diagram-page">
+        <h1>Master Connection Reference Table</h1>
+        
+        <h2>Complete Wire-by-Wire Connections</h2>
+        <table>
+            <tr>
+                <th style="width: 12%;">From</th>
+                <th style="width: 15%;">Terminal</th>
+                <th style="width: 12%;">To</th>
+                <th style="width: 15%;">Terminal</th>
+                <th style="width: 15%;">Wire Color</th>
+                <th style="width: 12%;">Wire Gauge</th>
+                <th style="width: 19%;">Notes</th>
+            </tr>
+            
+            <!-- Power Connections -->
+            <tr style="background: #ffebee;">
+                <td colspan="7" style="font-weight: bold; background: #f44336; color: white;">MAIN POWER</td>
+            </tr>
+            <tr>
+                <td>Generator Battery</td>
+                <td>Positive (+)</td>
+                <td>5A Fuse</td>
+                <td>Input</td>
+                <td class="terminal red">Red</td>
+                <td>12-14 AWG</td>
+                <td>Always fused!</td>
+            </tr>
+            <tr>
+                <td>5A Fuse</td>
+                <td>Output</td>
+                <td>Bevrlink</td>
+                <td>V+</td>
+                <td class="terminal red">Red</td>
+                <td>12-14 AWG</td>
+                <td>Protected power</td>
+            </tr>
+            <tr>
+                <td>Generator Battery</td>
+                <td>Negative (−)</td>
+                <td>Bevrlink</td>
+                <td>GND</td>
+                <td class="terminal black">Black</td>
+                <td>12-14 AWG</td>
+                <td>Common ground</td>
+            </tr>
+            
+            <!-- K1 Connections -->
+            <tr style="background: #ffebee;">
+                <td colspan="7" style="font-weight: bold; background: #c62828; color: white;">K1 - START BUTTON (GPIO10)</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K1</td>
+                <td>COM</td>
+                <td>Start Button</td>
+                <td>Terminal 1</td>
+                <td class="terminal red-white">Red/White</td>
+                <td>16-18 AWG</td>
+                <td>Parallel with existing</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K1</td>
+                <td>NO</td>
+                <td>Start Button</td>
+                <td>Terminal 2</td>
+                <td class="terminal black">Black</td>
+                <td>16-18 AWG</td>
+                <td>Closes when activated</td>
+            </tr>
+            
+            <!-- K2 Connections -->
+            <tr style="background: #f3e5f5;">
+                <td colspan="7" style="font-weight: bold; background: #6a1b9a; color: white;">K2 - KILL CIRCUIT (GPIO11) ⚠️ USES NC!</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K2</td>
+                <td>COM</td>
+                <td>Power Switch</td>
+                <td>Terminal 5</td>
+                <td class="terminal black">Black</td>
+                <td>16-18 AWG</td>
+                <td>Kill circuit common</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K2</td>
+                <td><strong>NC</strong></td>
+                <td>Power Switch</td>
+                <td>Terminal 6</td>
+                <td class="terminal grey">Grey</td>
+                <td>16-18 AWG</td>
+                <td>⚠️ NC NOT NO!</td>
+            </tr>
+            
+            <!-- K3 Connections -->
+            <tr style="background: #e3f2fd;">
+                <td colspan="7" style="font-weight: bold; background: #1565c0; color: white;">K3 - RUN CIRCUIT (GPIO22)</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K3</td>
+                <td>COM</td>
+                <td>Power Switch</td>
+                <td>Terminal 2</td>
+                <td class="terminal red">Red</td>
+                <td>16-18 AWG</td>
+                <td>Run circuit common</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K3</td>
+                <td>NO</td>
+                <td>Power Switch</td>
+                <td>Terminal 1</td>
+                <td class="terminal red-white">Red/White</td>
+                <td>16-18 AWG</td>
+                <td>Closes for ON position</td>
+            </tr>
+            
+            <!-- K4 Connections -->
+            <tr style="background: #e8f5e9;">
+                <td colspan="7" style="font-weight: bold; background: #2e7d32; color: white;">K4 - ECO THROTTLE (GPIO23)</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K4</td>
+                <td>COM</td>
+                <td>Eco Switch</td>
+                <td>Terminal 1</td>
+                <td class="terminal green">TBD</td>
+                <td>16-18 AWG</td>
+                <td>Identify on your unit</td>
+            </tr>
+            <tr>
+                <td>Bevrlink K4</td>
+                <td>NO</td>
+                <td>Eco Switch</td>
+                <td>Terminal 2</td>
+                <td class="terminal green">TBD</td>
+                <td>16-18 AWG</td>
+                <td>Either wire works</td>
+            </tr>
+            
+            <!-- INA219 Power Connections -->
+            <tr style="background: #f3e5f5;">
+                <td colspan="7" style="font-weight: bold; background: #8e24aa; color: white;">INA219 - POWER MEASUREMENT</td>
+            </tr>
+            <tr>
+                <td>DC Output Receptacle</td>
+                <td>Positive</td>
+                <td>INA219</td>
+                <td>VIN+</td>
+                <td class="terminal red">Red</td>
+                <td>18-20 AWG</td>
+                <td>12V when running</td>
+            </tr>
+            <tr>
+                <td>DC Output Receptacle</td>
+                <td>Negative</td>
+                <td>INA219</td>
+                <td>VIN−</td>
+                <td class="terminal black">Black</td>
+                <td>18-20 AWG</td>
+                <td>Ground reference</td>
+            </tr>
+            
+            <!-- INA219 Logic Connections -->
+            <tr style="background: #f3e5f5;">
+                <td colspan="7" style="font-weight: bold; background: #8e24aa; color: white;">INA219 - LOGIC & I2C</td>
+            </tr>
+            <tr>
+                <td>Bevrlink</td>
+                <td>3.3V Out</td>
+                <td>INA219</td>
+                <td>VCC</td>
+                <td class="terminal red">Red</td>
+                <td>22-24 AWG</td>
+                <td>Logic power</td>
+            </tr>
+            <tr>
+                <td>Bevrlink</td>
+                <td>GND Out</td>
+                <td>INA219</td>
+                <td>GND</td>
+                <td class="terminal black">Black</td>
+                <td>22-24 AWG</td>
+                <td>Logic ground</td>
+            </tr>
+            <tr>
+                <td>Bevrlink</td>
+                <td>GPIO6</td>
+                <td>INA219</td>
+                <td>SDA</td>
+                <td class="terminal yellow">Yellow</td>
+                <td>22-24 AWG</td>
+                <td>I2C data line</td>
+            </tr>
+            <tr>
+                <td>Bevrlink</td>
+                <td>GPIO7</td>
+                <td>INA219</td>
+                <td>SCL</td>
+                <td class="terminal blue">Blue</td>
+                <td>22-24 AWG</td>
+                <td>I2C clock line</td>
+            </tr>
+        </table>
+        
+        <h2>Testing Procedure After Wiring</h2>
+        <table>
+            <tr>
+                <th style="width: 5%;">Step</th>
+                <th style="width: 35%;">Test</th>
+                <th style="width: 35%;">Expected Result</th>
+                <th style="width: 25%;">Action if Failed</th>
+            </tr>
+            <tr>
+                <td>1</td>
+                <td>Visual inspection of all connections</td>
+                <td>No exposed wire, all secure</td>
+                <td>Fix loose or exposed wires</td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>Multimeter continuity: V+ to GND</td>
+                <td>OPEN (no continuity)</td>
+                <td>Find and fix short circuit</td>
+            </tr>
+            <tr>
+                <td>3</td>
+                <td>Power on Bevrlink (reconnect battery)</td>
+                <td>Board LED lights up</td>
+                <td>Check fuse, wiring polarity</td>
+            </tr>
+            <tr>
+                <td>4</td>
+                <td>Check ESPHome logs via USB</td>
+                <td>WiFi connects, no errors</td>
+                <td>Check WiFi credentials</td>
+            </tr>
+            <tr>
+                <td>5</td>
+                <td>Access web interface</td>
+                <td>Interface loads successfully</td>
+                <td>Check IP address, firewall</td>
+            </tr>
+            <tr>
+                <td>6</td>
+                <td>Test K1: "Press Start Button"</td>
+                <td>Relay clicks, multimeter shows continuity COM-NO</td>
+                <td>Check GPIO10 wiring, relay</td>
+            </tr>
+            <tr>
+                <td>7</td>
+                <td>Test K2: Toggle "Power Switch"</td>
+                <td>Relay clicks, NC opens when ON</td>
+                <td>Check GPIO11, verify NC used</td>
+            </tr>
+            <tr>
+                <td>8</td>
+                <td>Test K3: Toggle "Power Switch"</td>
+                <td>Relay clicks, NO closes when ON</td>
+                <td>Check GPIO22 wiring</td>
+            </tr>
+            <tr>
+                <td>9</td>
+                <td>Test K4: Toggle "Eco Throttle"</td>
+                <td>Relay clicks, NO closes when ON</td>
+                <td>Check GPIO23 wiring</td>
+            </tr>
+            <tr>
+                <td>10</td>
+                <td>Check I2C: View "DC Voltage" sensor</td>
+                <td>Shows 0V (generator off) or 12V (on)</td>
+                <td>Check SDA/SCL wiring, VCC/GND</td>
+            </tr>
+            <tr>
+                <td>11</td>
+                <td>Generator manual start test</td>
+                <td>Starts normally with manual controls</td>
+                <td>Check generator operation</td>
+            </tr>
+            <tr>
+                <td>12</td>
+                <td>INA219 detection with gen running</td>
+                <td>"Generator Running" shows ON</td>
+                <td>Check DC output connection</td>
+            </tr>
+            <tr>
+                <th>Component</th>
+                <th>Description</th>
+                <th>Quantity</th>
+            </tr>
+            <tr>
+                <td>Bevrlink 4-Channel Relay Board</td>
+                <td>ESP32-based, 12V relay module</td>
+                <td>1</td>
+            </tr>
+            <tr>
+                <td>INA219 Sensor</td>
+                <td>I2C voltage/current monitor</td>
+                <td>1</td>
+            </tr>
+            <tr>
+                <td>Wire 16-18 AWG</td>
+                <td>Various colors for relay connections</td>
+                <td>~20 feet</td>
+            </tr>
+            <tr>
+                <td>Wire 12-14 AWG</td>
+                <td>Red and Black for main power</td>
+                <td>~6 feet</td>
+            </tr>
+            <tr>
+                <td>Wire 22-24 AWG</td>
+                <td>For I2C connections</td>
+                <td>~3 feet</td>
+            </tr>
+            <tr>
+                <td>5A Fuse & Holder</td>
+                <td>Blade-type automotive fuse</td>
+                <td>1</td>
+            </tr>
+            <tr>
+                <td>Wire Connectors</td>
+                <td>Crimp terminals or lever nuts</td>
+                <td>20+</td>
+            </tr>
+            <tr>
+                <td>Heat Shrink Tubing</td>
+                <td>Various sizes for insulation</td>
+                <td>Assortment</td>
+            </tr>
+        </table>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 2: Generator Switch Details -->
+    <div class="diagram-page">
+        <h1>Generator Control Switch Identification</h1>
+        
+        <h2>Power Switch (6-Terminal DPDT)</h2>
+        <div class="svg-container">
+            <svg viewBox="0 0 600 400" style="width: 100%; height: auto;">
+                <!-- Power Switch -->
+                <rect x="200" y="50" width="200" height="300" fill="#e0e0e0" stroke="#333" stroke-width="3" rx="10"/>
+                <text x="300" y="30" text-anchor="middle" font-size="18" font-weight="bold">POWER SWITCH</text>
+                
+                <!-- Terminals -->
+                <circle cx="230" cy="100" r="8" fill="#f44336"/>
+                <text x="180" y="105" font-size="14" font-weight="bold">Term 1</text>
+                <text x="250" y="105" font-size="12" class="red-white">Red/White</text>
+                
+                <circle cx="230" cy="160" r="8" fill="#f44336"/>
+                <text x="180" y="165" font-size="14" font-weight="bold">Term 2</text>
+                <text x="250" y="165" font-size="12" class="red">Red</text>
+                
+                <circle cx="230" cy="250" r="8" fill="#212121"/>
+                <text x="180" y="255" font-size="14" font-weight="bold">Term 5</text>
+                <text x="250" y="255" font-size="12">Black</text>
+                
+                <circle cx="230" cy="310" r="8" fill="#9e9e9e"/>
+                <text x="180" y="315" font-size="14" font-weight="bold">Term 6</text>
+                <text x="250" y="315" font-size="12">Grey</text>
+                
+                <!-- Switch position indicator -->
+                <rect x="350" y="100" width="150" height="80" fill="#c8e6c9" stroke="#4CAF50" stroke-width="2" rx="5"/>
+                <text x="425" y="125" text-anchor="middle" font-weight="bold">ON Position</text>
+                <text x="425" y="145" text-anchor="middle" font-size="12">Term 1-2</text>
+                <text x="425" y="160" text-anchor="middle" font-size="12">Connected</text>
+                
+                <rect x="350" y="230" width="150" height="80" fill="#ffcdd2" stroke="#f44336" stroke-width="2" rx="5"/>
+                <text x="425" y="255" text-anchor="middle" font-weight="bold">OFF Position</text>
+                <text x="425" y="275" text-anchor="middle" font-size="12">Term 5-6</text>
+                <text x="425" y="290" text-anchor="middle" font-size="12">Connected</text>
+            </svg>
+        </div>
+        
+        <h2>Start Button (2-Terminal Momentary)</h2>
+        <div class="svg-container">
+            <svg viewBox="0 0 600 250" style="width: 100%; height: auto;">
+                <rect x="200" y="50" width="200" height="150" fill="#e0e0e0" stroke="#333" stroke-width="3" rx="10"/>
+                <text x="300" y="30" text-anchor="middle" font-size="18" font-weight="bold">START BUTTON</text>
+                
+                <circle cx="230" cy="100" r="8" fill="#f44336"/>
+                <text x="160" y="105" font-size="14" font-weight="bold">Terminal 1</text>
+                <text x="250" y="105" font-size="12" class="red-white">Red/White</text>
+                
+                <circle cx="230" cy="160" r="8" fill="#212121"/>
+                <text x="160" y="165" font-size="14" font-weight="bold">Terminal 2</text>
+                <text x="250" y="165" font-size="12">Black</text>
+                
+                <rect x="430" y="70" width="140" height="110" fill="#fff3cd" stroke="#ff9800" stroke-width="2" rx="5"/>
+                <text x="500" y="95" text-anchor="middle" font-weight="bold" font-size="14">Operation:</text>
+                <text x="500" y="115" text-anchor="middle" font-size="11">Press 1: Power ON</text>
+                <text x="500" y="135" text-anchor="middle" font-size="11">Press 2: Start Motor</text>
+                <text x="500" y="155" text-anchor="middle" font-size="11">Press 3: Stop Gen</text>
+            </svg>
+        </div>
+        
+        <h2>Eco Throttle Switch (2-Terminal Toggle)</h2>
+        <div class="svg-container">
+            <svg viewBox="0 0 600 200" style="width: 100%; height: auto;">
+                <rect x="200" y="30" width="200" height="140" fill="#e0e0e0" stroke="#333" stroke-width="3" rx="10"/>
+                <text x="300" y="15" text-anchor="middle" font-size="18" font-weight="bold">ECO THROTTLE</text>
+                
+                <circle cx="230" cy="80" r="8" fill="#4CAF50"/>
+                <text x="160" y="85" font-size="14" font-weight="bold">Terminal 1</text>
+                <text x="250" y="85" font-size="12">Wire Color TBD</text>
+                
+                <circle cx="230" cy="130" r="8" fill="#4CAF50"/>
+                <text x="160" y="135" font-size="14" font-weight="bold">Terminal 2</text>
+                <text x="250" y="135" font-size="12">Wire Color TBD</text>
+                
+                <text x="450" y="100" font-size="13" fill="#666">⚠ Identify wires on your</text>
+                <text x="450" y="120" font-size="13" fill="#666">specific generator unit</text>
+            </svg>
+        </div>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 3: Bevrlink Board Connections -->
+    <div class="diagram-page">
+        <h1>Bevrlink 4-Channel Relay Board Wiring</h1>
+        
+        <div class="svg-container">
+            <svg viewBox="0 0 800 900" style="width: 100%; height: auto;">
+                <!-- Main Board -->
+                <rect x="250" y="50" width="300" height="700" fill="#1b5e20" stroke="#000" stroke-width="3" rx="10"/>
+                <text x="400" y="35" text-anchor="middle" font-size="20" font-weight="bold">BEVRLINK ESP32</text>
+                <text x="400" y="80" text-anchor="middle" font-size="14" fill="white" font-weight="bold">4-CHANNEL RELAY MODULE</text>
+                
+                <!-- Power Section -->
+                <rect x="270" y="110" width="260" height="60" fill="#424242" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="400" y="130" text-anchor="middle" font-size="14" fill="white" font-weight="bold">POWER INPUT (7-24V DC)</text>
+                <circle cx="320" cy="150" r="6" fill="#f44336"/>
+                <text x="335" y="155" fill="white" font-size="12" font-weight="bold">V+ (via 5A Fuse)</text>
+                <circle cx="480" cy="150" r="6" fill="#212121"/>
+                <text x="420" y="155" fill="white" font-size="12" font-weight="bold">GND</text>
+                
+                <!-- I2C Section -->
+                <rect x="270" y="180" width="260" height="60" fill="#0d47a1" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="400" y="200" text-anchor="middle" font-size="14" fill="white" font-weight="bold">I2C BUS</text>
+                <circle cx="320" cy="220" r="6" fill="#ffeb3b"/>
+                <text x="335" y="225" fill="white" font-size="12" font-weight="bold">SDA (GPIO6)</text>
+                <circle cx="480" cy="220" r="6" fill="#2196F3"/>
+                <text x="435" y="225" fill="white" font-size="12" font-weight="bold">SCL (GPIO7)</text>
+                
+                <!-- K1 Relay -->
+                <rect x="270" y="260" width="260" height="90" fill="#c62828" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="280" text-anchor="middle" font-size="14" fill="white" font-weight="bold">K1 - START BUTTON (GPIO10)</text>
+                <circle cx="300" cy="310" r="5" fill="white"/>
+                <text x="310" y="315" fill="white" font-size="11" font-weight="bold">COM: Red/White</text>
+                <circle cx="300" cy="330" r="5" fill="white"/>
+                <text x="310" y="335" fill="white" font-size="11" font-weight="bold">NO: Black</text>
+                
+                <!-- K2 Relay -->
+                <rect x="270" y="360" width="260" height="90" fill="#6a1b9a" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="380" text-anchor="middle" font-size="14" fill="white" font-weight="bold">K2 - KILL CIRCUIT (GPIO11)</text>
+                <circle cx="300" cy="410" r="5" fill="white"/>
+                <text x="310" y="415" fill="white" font-size="11" font-weight="bold">COM: Black</text>
+                <circle cx="300" cy="430" r="5" fill="white"/>
+                <text x="310" y="435" fill="white" font-size="11" font-weight="bold">NC: Grey ⚠ NC!</text>
+                
+                <!-- K3 Relay -->
+                <rect x="270" y="460" width="260" height="90" fill="#1565c0" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="480" text-anchor="middle" font-size="14" fill="white" font-weight="bold">K3 - RUN CIRCUIT (GPIO22)</text>
+                <circle cx="300" cy="510" r="5" fill="white"/>
+                <text x="310" y="515" fill="white" font-size="11" font-weight="bold">COM: Red</text>
+                <circle cx="300" cy="530" r="5" fill="white"/>
+                <text x="310" y="535" fill="white" font-size="11" font-weight="bold">NO: Red/White</text>
+                
+                <!-- K4 Relay -->
+                <rect x="270" y="560" width="260" height="90" fill="#2e7d32" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="400" y="580" text-anchor="middle" font-size="14" fill="white" font-weight="bold">K4 - ECO THROTTLE (GPIO23)</text>
+                <circle cx="300" cy="610" r="5" fill="white"/>
+                <text x="310" y="615" fill="white" font-size="11" font-weight="bold">COM: ESC Common</text>
+                <circle cx="300" cy="630" r="5" fill="white"/>
+                <text x="310" y="635" fill="white" font-size="11" font-weight="bold">NO: ESC Output</text>
+                
+                <!-- 3.3V Output -->
+                <rect x="270" y="660" width="260" height="60" fill="#424242" stroke="#fff" stroke-width="2" rx="5"/>
+                <text x="400" y="680" text-anchor="middle" font-size="14" fill="white" font-weight="bold">3.3V LOGIC OUTPUT</text>
+                <circle cx="340" cy="700" r="6" fill="#f44336"/>
+                <text x="355" y="705" fill="white" font-size="12" font-weight="bold">3.3V</text>
+                <circle cx="460" cy="700" r="6" fill="#212121"/>
+                <text x="425" y="705" fill="white" font-size="12" font-weight="bold">GND</text>
+            </svg>
+        </div>
+        
+        <div class="warning-box">
+            <h3>⚠️ CRITICAL: K2 Uses NC (Normally Closed) Contact</h3>
+            <p><strong>K2 is different!</strong> It uses the NC terminal, not NO. This provides fail-safe operation:</p>
+            <ul>
+                <li>When relay is OFF (de-energized): NC closes Black-Grey connection = Generator OFF</li>
+                <li>When relay is ON (energized): NC opens = Allows generator to run</li>
+                <li>If power fails to board: Generator automatically turns OFF (safety feature)</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="page-break"></div>
+    
+    <!-- Page 4: INA219 Sensor Wiring -->
+    <div class="diagram-page">
+        <h1>INA219 Voltage/Current Sensor Wiring</h1>
+        
+        <div class="svg-container">
+            <svg viewBox="0 0 700 500" style="width: 100%; height: auto;">
+                <!-- INA219 Module -->
+                <rect x="250" y="100" width="200" height="250" fill="#8e24aa" stroke="#000" stroke-width="3" rx="10"/>
+                <text x="350" y="80" text-anchor="middle" font-size="20" font-weight="bold">INA219 SENSOR</text>
+                <text x="350" y="130" text-anchor="middle" font-size="12" fill="white" font-weight="bold">I2C Voltage/Current Monitor</text>
+                
+                <!-- Power Measurement Terminals -->
+                <text x="350" y="160" text-anchor="middle" font-size="13" fill="white" font-weight="bold">POWER MEASUREMENT</text>
+                <circle cx="280" cy="180" r="6" fill="#f44336"/>
+                <text x="295" y="185" fill="white" font-size="11" font-weight="bold">VIN+ (to DC Out +)</text>
+                <circle cx="280" cy="210" r="6" fill="#212121"/>
+                <text x="295" y="215" fill="white" font-size="11" font-weight="bold">VIN- (to DC Out -)</text>
+                
+                <!-- Logic Power -->
+                <text x="350" y="250" text-anchor="middle" font-size="13" fill="white" font-weight="bold">LOGIC POWER</text>
+                <circle cx="280" cy="270" r="6" fill="#f44336"/>
+                <text x="295" y="275" fill="white" font-size="11" font-weight="bold">VCC (Bevrlink 3.3V)</text>
+                <circle cx="280" cy="300" r="6" fill="#212121"/>
+                <text x="295" y="305" fill="white" font-size="11" font-weight="bold">GND (Bevrlink GND)</text>
+                
+                <!-- I2C -->
+                <text x="350" y="330" text-anchor="middle" font-size="13" fill="white" font-weight="bold">I2C BUS</text>
+                <circle cx="280" cy="350" r="6" fill="#ffeb3b"/>
+                <text x="295" y="355" fill="white" font-size="11" font-weight="bold">SDA (GPIO6)</text>
+                <circle cx="280" cy="380" r="6" fill="#2196F3"/>
+                <text x="295" y="385" fill="white" font-size="11" font-weight="bold">SCL (GPIO7)</text>
+                
+                <!-- Generator DC Output -->
+                <rect x="80" y="150" width="120" height="100" fill="#ff6f00" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="140" y="175" text-anchor="middle" font-size="12" fill="white" font-weight="bold">GENERATOR</text>
+                <text x="140" y="192" text-anchor="middle" font-size="12" fill="white" font-weight="bold">DC OUTPUT</text>
+                <text x="140" y="209" text-anchor="middle" font-size="12" fill="white" font-weight="bold">RECEPTACLE</text>
+                <circle cx="100" cy="230" r="5" fill="#f44336"/>
+                <text x="110" y="235" fill="white" font-size="10" font-weight="bold">+ (12V)</text>
+                <circle cx="180" cy="230" r="5" fill="#212121"/>
+                <text x="150" y="235" fill="white" font-size="10" font-weight="bold">GND</text>
+                
+                <!-- Connection Lines -->
+                <line x1="105" y1="230" x2="274" y2="180" stroke="#f44336" stroke-width="3"/>
+                <line x1="180" y1="230" x2="274" y2="210" stroke="#212121" stroke-width="3"/>
+                
+                <!-- Bevrlink reference -->
+                <rect x="500" y="250" width="150" height="100" fill="#1b5e20" stroke="#000" stroke-width="2" rx="5"/>
+                <text x="575" y="275" text-anchor="middle" font-size="12" fill="white" font-weight="bold">BEVRLINK</text>
+                <circle cx="520" cy="295" r="5" fill="#f44336"/>
+                <text x="530" y="300" fill="white" font-size="10" font-weight="bold">3.3V</text>
+                <circle cx="520" cy="315" r="5" fill="#212121"/>
+                <text x="530" y="320" fill="white" font-size="10" font-weight="bold">GND</text>
+                <circle cx="520" cy="335" r="5" fill="#ffeb3b"/>
+                <text x="530" y="340" fill="white" font-size="10" font-weight="bold">GPIO6</text>
+                
+                <!-- Connection lines to Bevrlink -->
+                <line x1="450" y1="270" x2="515" y2="295" stroke="#f44336" stroke-width="2" stroke-dasharray="5,5"/>
+                <line x1="450" y1="300" x2="515" y2="315" stroke="#212121" stroke-width="2" stroke-dasharray="5,5"/>
+                <line x1="450" y1="350" x2="515" y2="335" stroke="#ffeb3b" stroke-width="2" stroke-dasharray="5,5"/>
+            </svg>
+        </div>
+        
+        <div class="warning-box">
+            <h3>⚠️ IMPORTANT: Connect to DC OUTPUT, NOT Battery!</h3>
+            <p><strong>Why?</strong> The DC output receptacle on the generator front panel is only powered when the generator is actually running. This provides reliable detection of generator status.</p>
+            <ul>
+                <li>Generator running → DC output has voltage → Sensor detects "Running"</li>
+                <li>Generator stopped → DC output has no voltage → Sensor detects "Stopped"</li>
+                <li>If you connect to battery, sensor always sees voltage and can't detect if generator is running</li>
+            </ul>
+        </div>
+        
+        <h2>INA219 Connection Summary</h2>
+        <table>
+            <tr>
+                <th>INA219 Pin</th>
+                <th>Connects To</th>
+                <th>Wire Color</th>
+                <th>Wire Gauge</th>
+            </tr>
+            <tr>
+                <td>VIN+</td>
+                <td>Generator DC Output Positive</td>
+                <td class="terminal red">Red</td>
+                <td>18-20 AWG</td>
+            </tr>
+            <tr>
+                <td>VIN-</td>
+                <td>Generator DC Output Negative</td>
+                <td class="terminal black">Black</td>
+                <td>18-20 AWG</td>
+            </tr>
+            <tr>
+                <td>VCC</td>
+                <td>Bevrlink 3.3V Output</td>
+                <td class="terminal red">Red</td>
+                <td>22-24 AWG</td>
+            </tr>
+            <tr>
+                <t
