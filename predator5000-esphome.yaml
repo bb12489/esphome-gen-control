@@ -290,20 +290,6 @@ number:
     restore_value: true
     mode: box
   
-  # Cooldown period before shutdown
-  - platform: template
-    name: "Cooldown Period"
-    id: cooldown_minutes
-    icon: "mdi:fan"
-    optimistic: true
-    min_value: 0
-    max_value: 15
-    step: 1
-    initial_value: 3
-    unit_of_measurement: "min"
-    restore_value: true
-    mode: box
-  
   # Low voltage warning threshold
   - platform: template
     name: "Low Voltage Warning"
@@ -395,24 +381,15 @@ button:
                                   id(start_attempt) = 0;
                               - script.execute: start_sequence
   
-  # Stop generator with cooldown
+  # Stop generator
   - platform: template
     name: "Stop Generator"
     id: stop_generator_button
     icon: "mdi:stop-circle"
     on_press:
-      - if:
-          condition:
-            lambda: 'return id(cooldown_minutes).state > 0 && id(generator_running).state;'
-          then:
-            - logger.log:
-                format: "Starting %.0f minute cooldown before shutdown"
-                args: ['id(cooldown_minutes).state']
-            - script.execute: cooldown_sequence
-          else:
-            - script.execute: shutdown_generator
+      - script.execute: shutdown_generator
   
-  # Emergency stop (no cooldown)
+  # Emergency stop
   - platform: template
     name: "Emergency Stop"
     icon: "mdi:alert-octagon"
@@ -510,23 +487,6 @@ script:
                   # Shut down after failed attempts
                   - script.execute: shutdown_generator
   
-  # Cooldown sequence before shutdown
-  - id: cooldown_sequence
-    mode: restart
-    then:
-      - logger.log: "Cooldown sequence started"
-      - binary_sensor.template.publish:
-          id: cooldown_active
-          state: ON
-      # Turn off eco mode during cooldown
-      - switch.turn_off: eco_throttle
-      - delay: !lambda 'return id(cooldown_minutes).state * 60000;'
-      - logger.log: "Cooldown complete - shutting down"
-      - binary_sensor.template.publish:
-          id: cooldown_active
-          state: OFF
-      - script.execute: shutdown_generator
-  
   # Shutdown generator (actual shutdown procedure)
   - id: shutdown_generator
     mode: single
@@ -535,10 +495,6 @@ script:
       - lambda: 'id(is_starting) = false;'
       - script.stop: start_sequence
       - script.stop: check_auto_shutdown
-      - script.stop: cooldown_sequence
-      - binary_sensor.template.publish:
-          id: cooldown_active
-          state: OFF
       - switch.turn_on: start_button
       - delay: 200ms
       - switch.turn_off: start_button
@@ -615,8 +571,6 @@ text_sensor:
     lambda: |-
       if (!id(startup_delay_complete)) {
         return {"Startup Delay Active"};
-      } else if (id(cooldown_active).state) {
-        return {"Cooldown Active"};
       } else if (id(is_starting)) {
         return {"Starting (" + to_string(id(start_attempt)) + "/" + to_string((int)id(retry_attempts).state) + ")"};
       } else if (id(generator_running).state) {
@@ -834,13 +788,6 @@ binary_sensor:
     name: "Auto-Shutdown Triggered"
     id: auto_shutdown_triggered
     icon: "mdi:timer-off"
-    device_class: running
-  
-  # Cooldown active indicator
-  - platform: template
-    name: "Cooldown Active"
-    id: cooldown_active
-    icon: "mdi:fan"
     device_class: running
   
   # Low battery warning
