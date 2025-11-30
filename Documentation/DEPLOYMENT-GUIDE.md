@@ -21,7 +21,7 @@ All recommended corrections from the code review have been applied to your repos
 - ✅ **CHANGELOG.md** - Complete list of all changes
 - ✅ **DOCUMENTATION-UPDATES.md** - Summary of doc improvements
 - ✅ **In-code comments** - Enhanced INA219 and external control explanations
-- ✅ **GPIO33 references removed** - Corrected to single-relay (GPIO32 only)
+- ✅ **GPIO33 references removed** - Corrected to single-relay (GPIO15 only)
 - ✅ **A0 bridge warnings** - Strengthened throughout documentation
 - ✅ **Dashboard versions** - Clarified embedded vs standalone options
 
@@ -93,12 +93,12 @@ If you only see 0x40, the A0 bridge is missing or failed!
 
 ### 2. External Control (if using Victron CerboGX)
 
-**IMPORTANT**: Only GPIO32 is used, NOT GPIO33
+**IMPORTANT**: Only GPIO15 is used, NOT GPIO33
 
 Wiring:
 ```
 CerboGX Generator Relay COM  →  Bevrlink GND
-CerboGX Generator Relay NO   →  Bevrlink GPIO32
+CerboGX Generator Relay NO   →  Bevrlink GPIO15
 
 Leave NC terminal unconnected
 ```
@@ -186,7 +186,7 @@ Fixed: Now correctly checks battery voltage sensor
 
 ### 7. External Control Test (if wired)
 
-1. Manually short GPIO32 to GND (or trigger CerboGX relay)
+1. Manually short GPIO15 to GND (or trigger CerboGX relay)
 2. ESP32 logs should show: "External start request received"
 3. Generator should begin start sequence
 4. Remove short / de-energize relay
@@ -219,7 +219,7 @@ Fixed: Now correctly checks battery voltage sensor
 | Item | Before | After |
 |------|--------|-------|
 | **A0 Bridge** | Mentioned | 🔴 **CRITICAL warnings** everywhere |
-| **GPIO Pins** | Confused (GPIO32 and 33) | ✅ Clear (GPIO32 only) |
+| **GPIO Pins** | Confused (GPIO15 and 33) | ✅ Clear (GPIO15 only) |
 | **Dashboards** | Unclear which to use | ✅ Both options explained |
 
 ---
@@ -260,7 +260,7 @@ Your deployment is successful when:
 
 ### External control doesn't respond
 **Cause**: Wrong GPIO or missing pull-up  
-**Check**: GPIO32 used (not GPIO33), wired to relay NO  
+**Check**: GPIO15 used (not GPIO33), wired to relay NO  
 **Verify**: Relay COM connected to GND
 
 ---

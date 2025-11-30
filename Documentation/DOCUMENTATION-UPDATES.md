@@ -80,7 +80,7 @@ Moved A0 bridge instructions to Step 1 (before any wiring) to ensure it's done f
 
 **BEFORE**:
 ```markdown
-System Relay 1 NO  → GPIO32 (Start)
+System Relay 1 NO  → GPIO15 (Start)
 System Relay 1 COM → GND
 
 System Relay 2 NO  → GPIO33 (Stop)
@@ -92,11 +92,11 @@ System Relay 2 COM → GND
 ⚠️ TWO-WIRE CONTROL SYSTEM (Single Relay Only)
 
 CerboGX Relay COM → Bevrlink GND
-CerboGX Relay NO  → Bevrlink GPIO32
+CerboGX Relay NO  → Bevrlink GPIO15
 
 Operation:
-• Relay ON (energized): COM connects to NO → GPIO32 pulled LOW → START
-• Relay OFF (de-energized): COM disconnects → GPIO32 pulled HIGH → STOP
+• Relay ON (energized): COM connects to NO → GPIO15 pulled LOW → START
+• Relay OFF (de-energized): COM disconnects → GPIO15 pulled HIGH → STOP
 
 **NOTE**: GPIO33 is NOT used. Old documentation referenced two relays,
 but the actual implementation uses a single relay for both start AND stop.
@@ -120,13 +120,13 @@ but the actual implementation uses a single relay for both start AND stop.
 1. Start condition detected (low battery)
 2. CerboGX energizes relay
 3. COM terminal connects to NO terminal  
-4. GPIO32 pulled to GND (LOW)
+4. GPIO15 pulled to GND (LOW)
 5. ESP32 detects LOW signal = Start generator
 6. Generator starts and charges battery
 7. Stop condition detected (battery charged)
 8. CerboGX de-energizes relay
 9. COM terminal disconnects from NO
-10. GPIO32 pulled HIGH (internal pull-up)
+10. GPIO15 pulled HIGH (internal pull-up)
 11. ESP32 detects state change = Stop generator
 12. Generator stops via cooldown sequence
 ```
@@ -266,9 +266,9 @@ Enhanced to check both INA219 sensors:
 ```yaml
   # External control input (Victron CerboGX or other energy management systems)
   # ⚠️ TWO-WIRE CONTROL: Single relay, both start AND stop
-  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO32
-  # When relay energizes (COM to NO): GPIO32 pulled LOW = Start Generator
-  # When relay de-energizes (COM disconnects): GPIO32 pulled HIGH = Stop Generator
+  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
+  # When relay energizes (COM to NO): GPIO15 pulled LOW = Start Generator
+  # When relay de-energizes (COM disconnects): GPIO15 pulled HIGH = Stop Generator
   # NOTE: GPIO33 is NOT used despite references in old documentation
 ```
 
@@ -316,7 +316,7 @@ After reading updated documentation, users should understand:
 
 - [ ] There are two INA219 sensors with different addresses
 - [ ] INA219 #2 REQUIRES A0 solder bridge for address 0x41
-- [ ] External control uses ONE relay (GPIO32), not two relays
+- [ ] External control uses ONE relay (GPIO15), not two relays
 - [ ] There are two dashboard options (embedded and standalone)
 - [ ] Standalone dashboard has more features
 - [ ] Both dashboards work simultaneously

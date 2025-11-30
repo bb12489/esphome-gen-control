@@ -130,7 +130,7 @@ http_request:
 
 **Current Implementation:** Uses both `on_press` and `on_release` triggers.
 
-**Potential Issue:** If GPIO32 is in transitional state during boot, could trigger unwanted start/stop.
+**Potential Issue:** If GPIO15 is in transitional state during boot, could trigger unwanted start/stop.
 
 **Recommendation:** Add startup delay check:
 ```yaml
@@ -251,14 +251,14 @@ ota_password: "your-secure-ota-password"
 
 ---
 
-### 13. **Wiring Diagram References "GPIO33" But Code Uses "GPIO32"**
-**Location:** `external-control-guide.md` shows both GPIO32 and GPIO33
+### 13. **Wiring Diagram References "GPIO33" But Code Uses "GPIO15"**
+**Location:** `external-control-guide.md` shows both GPIO15 and GPIO33
 
 **Finding:** Guide mentions:
-- GPIO32 for start signal (CORRECT - matches YAML)
+- GPIO15 for start signal (CORRECT - matches YAML)
 - GPIO33 for stop signal (NOT IN YAML!)
 
-**Clarification Needed:** Current implementation uses SINGLE GPIO32 for both start AND stop (relay on = start, relay off = stop). Documentation should be updated to remove GPIO33 references.
+**Clarification Needed:** Current implementation uses SINGLE GPIO15 for both start AND stop (relay on = start, relay off = stop). Documentation should be updated to remove GPIO33 references.
 
 ---
 

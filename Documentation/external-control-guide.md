@@ -75,17 +75,17 @@ Victron CerboGX uses a **single relay** with three terminals for generator contr
 │                        │   │                           │
 │                        │   └──→ GND (Common)           │
 │                        │                               │
-│                        └──────→ GPIO32 (Start/Stop)    │
+│                        └──────→ GPIO15 (Start/Stop)    │
 │                                                        │
 └────────────────────────────────────────────────────────┘
 
 Operation:
 • Relay OFF (de-energized): COM disconnected from NO
-  → GPIO32 pulled HIGH by internal pull-up
+  → GPIO15 pulled HIGH by internal pull-up
   → STOP / No Start Request
 
 • Relay ON (energized): COM connected to NO  
-  → GPIO32 pulled LOW (to GND)
+  → GPIO15 pulled LOW (to GND)
   → START Generator
 ```
 
@@ -94,7 +94,7 @@ Operation:
 | From CerboGX | To Bevrlink | Wire Color | Function |
 |--------------|-------------|------------|----------|
 | Relay COM | GND | Black | Ground reference |
-| Relay NO | GPIO32 | Yellow | Start/Stop signal |
+| Relay NO | GPIO15 | Yellow | Start/Stop signal |
 
 **That's it! Just 2 wires.**
 
@@ -108,7 +108,7 @@ Operation:
 2. **Wire from CerboGX to Bevrlink:**
    ```
    CerboGX Relay COM → Bevrlink GND
-   CerboGX Relay NO  → Bevrlink GPIO32
+   CerboGX Relay NO  → Bevrlink GPIO15
    ```
 
 3. **Leave NC terminal unconnected**
@@ -267,7 +267,7 @@ Any system with dry contact relay outputs can control the generator:
 
 **Wiring same for all systems:**
 ```
-System Relay 1 NO  → GPIO32 (Start)
+System Relay 1 NO  → GPIO15 (Start)
 System Relay 1 COM → GND
 
 System Relay 2 NO  → GPIO33 (Stop)
@@ -279,13 +279,13 @@ System Relay 2 COM → GND
 Some systems have only one generator relay:
 
 **Option A: Auto-stop based on runtime**
-- Wire CerboGX start relay to GPIO32
+- Wire CerboGX start relay to GPIO15
 - Leave GPIO33 disconnected
 - Configure auto-shutdown timer in ESPHome
 - Generator stops automatically after X hours
 
 **Option B: Manual stop**
-- Wire CerboGX start relay to GPIO32
+- Wire CerboGX start relay to GPIO15
 - Stop manually via web/app when needed
 
 **Option C: SOC-based stop (in CerboGX)**
@@ -301,7 +301,7 @@ Some systems have only one generator relay:
 
 **1. Verify Wiring:**
 - Check all connections secure
-- Confirm GPIO32 and GPIO33 wired correctly
+- Confirm GPIO15 and GPIO33 wired correctly
 - Test for shorts with multimeter
 
 **2. Check ESPHome Logs:**
@@ -313,7 +313,7 @@ Should show: "External start signal: OFF"
 ```
 
 **3. Test Start Signal:**
-- Manually close start relay on CerboGX (or short GPIO32 to GND)
+- Manually close start relay on CerboGX (or short GPIO15 to GND)
 - Watch ESPHome logs: "External start signal received"
 - Generator should start sequence
 - Verify generator starts
@@ -340,7 +340,7 @@ Should show: "External start signal: OFF"
 **Problem: No signal detected**
 
 Solutions:
-- Check wiring to GPIO32/GPIO33
+- Check wiring to GPIO15/GPIO33
 - Verify GND connection
 - Test relay manually (short GPIO to GND)
 - Check CerboGX relay actually activating
@@ -491,7 +491,7 @@ Solutions:
                     │   BEVRLINK ESP32         │
                     │                          │
                     │  GND    ←── Black        │
-                    │  GPIO32 ←── Yellow       │
+                    │  GPIO15 ←── Yellow       │
                     │                          │
                     │  Relay ON → Start Gen    │
                     │  Relay OFF → Stop Gen    │
@@ -510,7 +510,7 @@ Solutions:
 
 ## Quick Setup Checklist
 
-- [ ] Wire CerboGX start relay NO to GPIO32
+- [ ] Wire CerboGX start relay NO to GPIO15
 - [ ] Wire CerboGX start relay COM to GND
 - [ ] Wire CerboGX stop relay NO to GPIO33
 - [ ] Wire CerboGX stop relay COM to GND

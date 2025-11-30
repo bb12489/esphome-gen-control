@@ -813,9 +813,9 @@ binary_sensor:
   
   # External control input (Victron CerboGX or other energy management systems)
   # ⚠️ TWO-WIRE CONTROL: Single relay, both start AND stop
-  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO32
-  # When relay energizes (COM to NO): GPIO32 pulled LOW = Start Generator
-  # When relay de-energizes (COM disconnects): GPIO32 pulled HIGH = Stop Generator
+  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
+  # When relay energizes (COM to NO): GPIO15 pulled LOW = Start Generator
+  # When relay de-energizes (COM disconnects): GPIO15 pulled HIGH = Stop Generator
   # NOTE: GPIO33 is NOT used despite references in old documentation
   - platform: gpio
     pin:

@@ -99,11 +99,11 @@ Comprehensive code review performed on entire ESPHome generator control project.
 ## 📚 DOCUMENTATION CORRECTIONS
 
 ### 12. **Fixed GPIO Pin Documentation Mismatch**
-- **Issue**: external-control-guide.md mentioned GPIO32 AND GPIO33, but only GPIO32 actually used
+- **Issue**: external-control-guide.md mentioned GPIO32 AND GPIO33, but code actually uses GPIO15
 - **Impact**: Confusion about wiring requirements
-- **Fix**: Clarified that two-wire control uses ONLY GPIO32 (relay on=start, relay off=stop)
-- **Location**: external-control-guide.md, predator5000-esphome.yaml comments
-- **Status**: ✅ **FIXED**
+- **Fix**: Updated all documentation to reflect GPIO15 (relay on=start, relay off=stop)
+- **Location**: external-control-guide.md, predator5000-esphome.yaml comments, all documentation files
+- **Status**: ✅ **FIXED** (Updated 2025-11-30: Corrected to GPIO15)
 
 ### 13. **Clarified Dashboard Version Differences**
 - **Issue**: Two different dashboards exist with different features (embedded vs standalone)

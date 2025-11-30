@@ -1,0 +1,193 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+ESPHome-based generator control system for a Predator 5000 portable generator using an ESP32-C6 with a Bevrlink 4-channel relay board. Provides automated start/stop sequences, battery monitoring, hour meter tracking, oil change reminders, and integration with Victron Energy systems via external control.
+
+**Hardware Platform**: ESP32-C6-DevKitC-1 (using esp-idf framework)
+**Main Config**: `predator5000-esphome.yaml`
+
+## Development Commands
+
+### Build and Deploy
+```bash
+# Compile configuration (check for errors)
+esphome compile predator5000-esphome.yaml
+
+# Upload via USB (first time or when OTA unavailable)
+esphome upload predator5000-esphome.yaml
+
+# Upload via OTA (subsequent updates)
+esphome run predator5000-esphome.yaml
+
+# Upload to specific IP address
+esphome run predator5000-esphome.yaml --device 192.168.x.x
+
+# View logs in real-time
+esphome logs predator5000-esphome.yaml
+```
+
+### Configuration
+- **Secrets**: Copy `secrets.yaml` (contains actual WiFi/API credentials, in .gitignore)
+- **Generate encryption key**: `esphome generate-encryption-key`
+
+## Architecture
+
+### Control Flow: Multi-Relay Start Sequence
+
+The generator uses a complex two-button-press start sequence requiring precise relay coordination:
+
+1. **Pre-start checks**: Startup delay complete, battery voltage adequate, not already running, no failed-start lockout
+2. **Power-on relays**: K2 (kill circuit, NC/inverted) turns ON to open NC contact, K3 (run circuit) turns ON
+3. **First button press**: Brief K1 pulse powers the generator control panel
+4. **Second button press**: K1 held for configurable duration (default 3s) engages starter motor
+5. **Verification**: DC output voltage sensor (INA219 #1) detects >10V when generator actually running
+6. **Retry logic**: Configurable attempts (default 2) with delays if start fails
+
+**Critical**: Start sequence uses `battery_voltage` sensor (INA219 #2) for pre-start checks, NOT `dc_voltage` (INA219 #1 shows 0V when generator off).
+
+### Sensor Architecture: Dual INA219 Configuration
+
+**INA219 #1** (address 0x40, default/no bridge):
+- Monitors generator DC output receptacle (front panel)
+- Provides running detection (voltage only present when engine running)
+- Sensors: `dc_voltage`, `dc_current`, `dc_power`
+
+**INA219 #2** (address 0x41, **REQUIRES A0 solder bridge**):
+- Monitors 12V battery for health/charge state
+- Pre-start voltage validation
+- Sensors: `battery_voltage`, `battery_current`, `battery_power`
+- **CRITICAL**: Without A0 bridge, both sensors conflict at 0x40
+
+### Relay Wiring (Bevrlink 4-Channel Board)
+
+- **K1** (GPIO10): Start button (momentary pulses)
+- **K2** (GPIO11, inverted): Kill circuit - NC contact, energize to allow run
+- **K3** (GPIO22): Run circuit - NO contact, energize to complete run path
+- **K4** (GPIO23): Eco throttle switch
+
+**Inverted logic on K2**: When relay OFF, NC contact connects (generator disabled). When relay ON, NC opens (generator can run).
+
+### External Control Integration
+
+**Single GPIO, Two-Wire Control** (Victron CerboGX):
+- **GPIO15** (pull-up, inverted) connects to relay NO terminal
+- Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
+- Relay energizes (COM to NO) → GPIO15 pulled LOW → Start generator
+- Relay de-energizes → GPIO15 pulled HIGH → Stop generator
+- Debouncing: 200ms on, 1000ms off (handles noisy contacts)
+- Startup delay check prevents unwanted starts during ESP32 boot
+
+### Hour Meter & Maintenance Tracking
+
+- **Session tracking**: `session_start_time` set when `generator_running` goes ON
+- **Runtime calculation**: Milliseconds converted to hours on generator stop
+- **Persistent storage**: `hour_meter` number component with `restore_value: true`
+- **Boot recovery**: If generator already running at boot, session timer resets (handles ESP32 reboots)
+- **Oil change logic**: Tracks hours since last oil change, alerts when interval reached
+
+### Dashboards
+
+Two dashboard implementations:
+
+1. **Embedded** (`dashboard.h`): C header file with HTML in PROGMEM, served by ESP32 web_server at `/dashboard`
+2. **Standalone** (`generator-dashboard.html`): Browser-based, connects to ESPHome API, user enters IP address
+
+Both use same UI/styling but standalone has additional features (auto-refresh, connection management).
+
+## Critical Implementation Details
+
+### Battery vs DC Voltage Sensors
+- `battery_voltage` (INA219 #2): Always reflects battery state, use for pre-start checks
+- `dc_voltage` (INA219 #1): Only shows voltage when generator running, use for running detection
+
+**Wrong**: `id(dc_voltage).state < id(low_voltage_threshold).state` (always 0V when off)
+**Correct**: `id(battery_voltage).state < id(low_voltage_threshold).state`
+
+### Failed Start Lockout
+- After all retry attempts exhausted, `failed_start_lockout_time` set to current millis()
+- Prevents repeated start attempts for configurable period (default 15 minutes)
+- Cleared on successful start
+- Checked before any start attempt
+
+### Auto-Shutdown Timer
+- Script `check_auto_shutdown` starts when generator transitions to running
+- If `auto_shutdown_hours > 0`, waits for (total - 5min), shows warning, waits 5min, stops
+- User can disable by setting to 0
+- Script stops if generator manually stopped
+
+### Startup Delay Safety
+- Global `startup_delay_complete` initially false
+- On boot, delays configurable seconds (default 60s) before setting true
+- All start sequences (button, external) check this flag
+- Prevents accidental starts during ESP32 boot/initialization
+
+## Common Modification Patterns
+
+### Adding New Sensor
+1. Define sensor in appropriate platform section
+2. Add to dashboard HTML (both `dashboard.h` and `generator-dashboard.html`)
+3. Update API fetch calls if exposed via ESPHome web server
+4. Consider adding to status text_sensor for quick visibility
+
+### Modifying Start Sequence
+1. Edit `start_sequence` script (line ~414)
+2. Test retry logic thoroughly
+3. Update starter engagement time via `starter_time` number component
+4. Consider impact on `is_starting` flag and `start_attempt` counter
+
+### Changing Relay Logic
+1. Verify inverted/non-inverted configuration matches hardware
+2. Update `restore_mode` if default state should change
+3. Test fail-safe behavior (what happens on ESP32 crash/reboot)
+4. NC contacts (like K2 kill circuit) provide fail-safe default-off
+
+### External Control Modifications
+1. Adjust debounce in `filters` section of `external_start_request`
+2. Modify startup_delay_complete check if boot behavior needs to change
+3. **GPIO15** is hardcoded, changing requires wiring update
+4. Test with actual relay to verify bounce characteristics
+
+## Hardware-Specific Notes
+
+### I2C Configuration
+- **SDA**: GPIO6
+- **SCL**: GPIO7
+- **scan: true** enables I2C device detection at boot (check logs for 0x40, 0x41)
+- Both INA219 modules share same I2C bus with different addresses
+
+### ESP32-C6 Compatibility
+- Uses `esp-idf` framework (not Arduino)
+- Some ESPHome components may have limited support on C6
+- `web_server: version: 2` required for proper functionality
+- OTA updates fully supported
+
+### Power Considerations
+- ESP32 powered by USB or 5V supply (not directly from 12V battery)
+- Relays energized from board's 5V → requires adequate power supply
+- INA219 modules use 3.3V from ESP32 VCC
+- Generator battery monitored via INA219 #2 VIN pins (high-side sensing)
+
+## Testing Checklist
+
+After configuration changes:
+- [ ] Compile completes without errors or warnings
+- [ ] I2C scan shows both 0x40 and 0x41 at boot
+- [ ] Battery voltage matches multimeter reading
+- [ ] Web server loads at `http://[IP]/`
+- [ ] Dashboard accessible (embedded at `/dashboard` or standalone)
+- [ ] Start sequence completes successfully
+- [ ] Hour meter increments during runtime
+- [ ] External control responds (if wired)
+- [ ] System recovers correctly after ESP32 reboot while generator running
+
+## Documentation Structure
+
+- `Documentation/predator5000-install-guide.md`: Hardware installation, wiring, first-time setup
+- `Documentation/battery-monitoring-guide.md`: INA219 #2 setup, A0 bridge instructions
+- `Documentation/external-control-guide.md`: CerboGX integration, two-wire control wiring
+- `Documentation/dashboard-setup-guide.md`: Both dashboard options explained
+- `CHANGELOG.md`: All code review corrections applied Nov 2025
+- `Documentation/DEPLOYMENT-GUIDE.md`: Quick deployment steps

@@ -90,7 +90,7 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 
 ### 12. GPIO Pin Documentation ✅
 - **Correction**: Removed all GPIO33 references (not actually used)
-- **Clarification**: Single relay on GPIO32 handles both start AND stop
+- **Clarification**: Single relay on GPIO15 handles both start AND stop
 - **Updated**: external-control-guide.md, in-code comments, wiring diagrams
 
 ### 13. Dashboard Version Clarification ✅
@@ -198,7 +198,7 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 - **K2** (GPIO11): Kill circuit relay (NC contact, inverted)
 - **K3** (GPIO22): Run circuit relay  
 - **K4** (GPIO23): Eco throttle relay
-- **GPIO32**: External control input (CerboGX 2-wire control)
+- **GPIO15**: External control input (CerboGX 2-wire control)
 
 ### Key Features
 - ✅ Automatic multi-retry start sequence
@@ -244,9 +244,9 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 | Item | Before | After |
 |------|--------|-------|
 | A0 bridge requirement | Mentioned | 🔴 **CRITICAL** warnings everywhere |
-| GPIO pin usage | Confused (GPIO32 & 33) | ✅ Clear (GPIO32 only) |
+| GPIO pin usage | Confused (GPIO15 & 33) | ✅ Clear (GPIO15 only) |
 | Dashboard options | Unclear | ✅ Both explained with comparison |
-| Wiring diagrams | ⚠️ Referenced GPIO33 | ✅ Accurate (GPIO32 only) |
+| Wiring diagrams | ⚠️ Referenced GPIO33 | ✅ Accurate (GPIO15 only) |
 
 ---
 
@@ -305,7 +305,7 @@ If issues occur after deployment:
 | Only sees 0x40 | Missing A0 bridge | Solder bridge A0 pads on INA219 #2 |
 | Battery shows 0V | Wrong wiring | Connect to battery, not DC output |
 | Won't start | Bad battery check | Fixed! Was using dc_voltage, now battery_voltage |
-| External no response | Wrong GPIO | Use GPIO32 (not GPIO33) |
+| External no response | Wrong GPIO | Use GPIO15 (not GPIO33) |
 
 ---
 

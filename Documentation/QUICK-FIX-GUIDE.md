@@ -50,7 +50,7 @@ Prevents external control from triggering during boot delay period.
 ### 7. ✅ IMPROVED COMMENTS
 Added clarifying comments about:
 - INA219 address requirements (A0 bridge)
-- External control wiring (GPIO32 only, not GPIO33)
+- External control wiring (GPIO15 only, not GPIO33)
 - Battery voltage sensor usage
 
 ---
