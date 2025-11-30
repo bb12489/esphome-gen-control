@@ -1,8 +1,6 @@
 esphome:
   name: generator-controller
   friendly_name: Predator 5000 Generator
-  platform: ESP32
-  board: esp32dev
   on_boot:
     priority: -100
     then:
@@ -20,14 +18,11 @@ esphome:
                 id(session_start_time) = millis();
                 id(last_running_state) = true;
             - logger.log: "Boot-time: Generator already running, reset session timer"
-  includes:
-    - dashboard.h
 
-# Custom component for dashboard
-custom_component:
-  - lambda: |-
-      auto dashboard = new DashboardServer();
-      return {dashboard};
+esp32:
+  board: esp32-c6-devkitc-1
+  framework:
+    type: esp-idf
 
 wifi:
   ssid: !secret wifi_ssid
@@ -53,171 +48,10 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
-# Web server with embedded dark mode dashboard
+# Basic ESPHome web server (native UI)
 web_server:
   port: 80
   version: 2
-  local: true
-  css_url: ""
-  js_url: ""
-  include_internal: false
-  css_include: |
-    * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-    }
-    body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-        color: #e0e0e0;
-        padding: 20px;
-        min-height: 100vh;
-    }
-    .header {
-        background: rgba(30, 30, 50, 0.8);
-        backdrop-filter: blur(10px);
-        padding: 20px;
-        border-radius: 15px;
-        margin-bottom: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    .header h1 {
-        color: #60a5fa;
-        font-size: 24px;
-        margin-bottom: 10px;
-    }
-    .status-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 16px;
-        border-radius: 20px;
-        font-weight: 600;
-        font-size: 14px;
-    }
-    .status-running {
-        background: #10b981;
-        color: white;
-    }
-    .status-stopped {
-        background: #6b7280;
-        color: white;
-    }
-    .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 20px;
-    }
-    .card {
-        background: rgba(30, 30, 50, 0.8);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 15px;
-        padding: 20px;
-    }
-    .card h2 {
-        color: #60a5fa;
-        font-size: 18px;
-        margin-bottom: 15px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-    .metric-label {
-        color: #9ca3af;
-        font-size: 12px;
-        margin-bottom: 5px;
-        text-transform: uppercase;
-    }
-    .metric-value {
-        color: #e0e0e0;
-        font-size: 28px;
-        font-weight: 700;
-    }
-    .metric-unit {
-        font-size: 16px;
-        color: #9ca3af;
-        font-weight: 400;
-    }
-    button {
-        width: 100%;
-        padding: 15px;
-        border: none;
-        border-radius: 10px;
-        font-size: 16px;
-        font-weight: 600;
-        cursor: pointer;
-        margin-bottom: 10px;
-        transition: all 0.3s ease;
-    }
-    button:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    }
-    .btn-primary {
-        background: linear-gradient(135deg, #10b981, #059669);
-        color: white;
-    }
-    .btn-danger {
-        background: linear-gradient(135deg, #ef4444, #dc2626);
-        color: white;
-    }
-    .btn-secondary {
-        background: rgba(75, 85, 99, 0.8);
-        color: white;
-    }
-    .progress-bar {
-        width: 100%;
-        height: 8px;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 10px;
-        overflow: hidden;
-        margin-top: 10px;
-    }
-    .progress-fill {
-        height: 100%;
-        background: linear-gradient(90deg, #10b981, #059669);
-        border-radius: 10px;
-        transition: width 0.3s ease;
-    }
-    .alert {
-        padding: 15px;
-        border-radius: 10px;
-        margin-bottom: 15px;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-    .alert-warning {
-        background: rgba(251, 191, 36, 0.2);
-        border-left: 4px solid #f59e0b;
-        color: #fbbf24;
-    }
-    .alert-danger {
-        background: rgba(239, 68, 68, 0.2);
-        border-left: 4px solid #ef4444;
-        color: #f87171;
-    }
-    input[type="number"] {
-        width: 80px;
-        padding: 8px;
-        background: rgba(255, 255, 255, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 8px;
-        color: #e0e0e0;
-        text-align: center;
-    }
-    @media (max-width: 768px) {
-        .grid {
-            grid-template-columns: 1fr;
-        }
-    }
-  js_include: |
-    // Auto-refresh dashboard every 2 seconds
-    setInterval(function() {
-        location.reload();
-    }, 2000);
 
 # HTTP request component for web calls with timeout
 http_request:
@@ -230,11 +64,6 @@ i2c:
   scl: GPIO7
   scan: true
   id: bus_a
-
-# Watchdog timer for automatic recovery from hangs
-esp32:
-  framework:
-    type: arduino
 
 # Enable watchdog
 interval:
@@ -747,7 +576,7 @@ script:
                   - binary_sensor.template.publish:
                       id: shutdown_warning
                       state: ON
-            - delay: 300000  # 5 minutes
+            - delay: 300s  # 5 minutes
             - binary_sensor.template.publish:
                 id: shutdown_warning
                 state: OFF
@@ -1043,7 +872,7 @@ binary_sensor:
   # NOTE: GPIO33 is NOT used despite references in old documentation
   - platform: gpio
     pin:
-      number: GPIO32
+      number: GPIO15
       mode:
         input: true
         pullup: true
