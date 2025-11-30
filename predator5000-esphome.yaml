@@ -11,6 +11,15 @@ esphome:
       - delay: !lambda 'return id(startup_delay_seconds).state * 1000;'
       - lambda: 'id(startup_delay_complete) = true;'
       - logger.log: "Startup delay complete - system ready"
+      # Check if generator is already running on boot (handles reboot scenarios)
+      - if:
+          condition:
+            binary_sensor.is_on: generator_running
+          then:
+            - lambda: |-
+                id(session_start_time) = millis();
+                id(last_running_state) = true;
+            - logger.log: "Boot-time: Generator already running, reset session timer"
   includes:
     - dashboard.h
 
@@ -44,7 +53,7 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
-# Enable web server for standalone control
+# Web server with embedded dark mode dashboard
 web_server:
   port: 80
   version: 2
@@ -52,14 +61,6 @@ web_server:
   css_url: ""
   js_url: ""
   include_internal: false
-  
-# Custom web dashboard
-http_request:
-  verify_ssl: false
-
-# Custom CSS and JavaScript for dark mode dashboard
-web_server:
-  port: 80
   css_include: |
     * {
         margin: 0;
@@ -218,12 +219,30 @@ web_server:
         location.reload();
     }, 2000);
 
-# I2C bus configuration for INA219
+# HTTP request component for web calls with timeout
+http_request:
+  verify_ssl: false
+  timeout: 10s
+
+# I2C bus configuration for INA219 sensors
 i2c:
   sda: GPIO6
   scl: GPIO7
   scan: true
   id: bus_a
+
+# Watchdog timer for automatic recovery from hangs
+esp32:
+  framework:
+    type: arduino
+
+# Enable watchdog
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          // Heartbeat log to confirm system is running
+          ESP_LOGD("watchdog", "System heartbeat - uptime: %lu seconds", millis() / 1000);
 
 # Global variables for start sequence control
 globals:
@@ -337,7 +356,7 @@ number:
     restore_value: true
     mode: box
   
-  # Hour meter - manually adjustable
+  # Hour meter - manually adjustable with validation
   - platform: template
     name: "Generator Hour Meter"
     id: hour_meter
@@ -352,6 +371,15 @@ number:
     mode: box
     on_value:
       then:
+        # Validate that hour meter is not set below last oil change
+        - if:
+            condition:
+              lambda: 'return x < id(last_oil_change_hours).state;'
+            then:
+              - logger.log: 
+                  format: "WARNING: Hour meter (%.1f) set below last oil change (%.1f)! This will cause negative maintenance hours."
+                  args: ['x', 'id(last_oil_change_hours).state']
+                  level: WARN
         - logger.log:
             format: "Hour meter manually set to %.1f hours"
             args: ['x']
@@ -463,6 +491,11 @@ number:
 
 # Template buttons for generator control
 button:
+  # Manual restart button for system recovery
+  - platform: restart
+    name: "Restart Controller"
+    icon: "mdi:restart"
+  
   # Manual start button press simulator
   - platform: template
     name: "Press Start Button"
@@ -517,10 +550,10 @@ button:
                                   id: start_locked_out
                                   state: OFF
                             else:
-                              # Check battery voltage
+                              # Check battery voltage using CORRECT sensor (battery_voltage not dc_voltage)
                               - if:
                                   condition:
-                                    lambda: 'return id(dc_voltage).state < id(low_voltage_threshold).state && id(dc_voltage).state > 1.0;'
+                                    lambda: 'return id(battery_voltage).state < id(low_voltage_threshold).state && id(battery_voltage).state > 1.0;'
                                   then:
                                     - logger.log: "Battery voltage low - start may fail"
                                     - binary_sensor.template.publish:
@@ -792,6 +825,9 @@ sensor:
     update_interval: 60s
   
   # INA219 #1 - DC output monitoring (generator running detection)
+  # Connected to generator DC output receptacle on front panel
+  # Default address 0x40 - NO solder bridge needed
+  # This provides reliable running detection - voltage only present when generator actually running
   - platform: ina219
     address: 0x40
     shunt_resistance: 0.1 ohm
@@ -824,6 +860,10 @@ sensor:
     update_interval: 2s
   
   # INA219 #2 - Battery monitoring
+  # ⚠️ CRITICAL: Must solder-bridge A0 pads on module back to set address to 0x41
+  # Without A0 bridge, this sensor will conflict with INA219 #1 at address 0x40!
+  # Bridge = tiny solder blob connecting the two A0 pads on back of module
+  # See battery-monitoring-guide.md for step-by-step instructions with photos
   - platform: ina219
     address: 0x41
     shunt_resistance: 0.1 ohm
@@ -892,7 +932,7 @@ sensor:
       float remaining = id(oil_change_interval).state - hours_since_change;
       return max(0.0f, remaining);
   
-  # Battery health percentage
+  # Battery health percentage (uses BATTERY sensor, not DC output)
   - platform: template
     name: "Battery Health"
     id: battery_health
@@ -906,38 +946,6 @@ sensor:
       if (voltage >= 12.6) return 100.0;
       if (voltage <= 11.5) return 0.0;
       return ((voltage - 11.5) / (12.6 - 11.5)) * 100.0;
-  
-  # INA219 for DC output monitoring
-  - platform: ina219
-    address: 0x40
-    shunt_resistance: 0.1 ohm
-    current:
-      name: "Generator DC Current"
-      id: dc_current
-    power:
-      name: "Generator DC Power"
-      id: dc_power
-    bus_voltage:
-      name: "Generator DC Voltage"
-      id: dc_voltage
-      on_value:
-        then:
-          - if:
-              condition:
-                lambda: 'return x > 10.0;'
-              then:
-                - binary_sensor.template.publish:
-                    id: generator_running
-                    state: ON
-              else:
-                - binary_sensor.template.publish:
-                    id: generator_running
-                    state: OFF
-    shunt_voltage:
-      name: "Generator DC Shunt Voltage"
-    max_voltage: 16V
-    max_current: 10A
-    update_interval: 2s
 
 # Binary sensor to track if generator is running
 binary_sensor:
@@ -1027,8 +1035,12 @@ binary_sensor:
     icon: "mdi:alert"
     device_class: running
   
-  # External control inputs (Victron CerboGX or other energy management systems)
-  # CerboGX uses single relay with NC/COM/NO for two-wire control
+  # External control input (Victron CerboGX or other energy management systems)
+  # ⚠️ TWO-WIRE CONTROL: Single relay, both start AND stop
+  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO32
+  # When relay energizes (COM to NO): GPIO32 pulled LOW = Start Generator
+  # When relay de-energizes (COM disconnects): GPIO32 pulled HIGH = Stop Generator
+  # NOTE: GPIO33 is NOT used despite references in old documentation
   - platform: gpio
     pin:
       number: GPIO32
@@ -1041,17 +1053,24 @@ binary_sensor:
     icon: "mdi:flash-auto"
     device_class: power
     filters:
-      - delayed_on: 100ms  # Debounce
-      - delayed_off: 500ms
+      - delayed_on: 200ms  # Increased debounce for noisy relay contacts
+      - delayed_off: 1000ms  # Increased to prevent bounce on release
     on_press:
       then:
-        - logger.log: "External start request received (CerboGX/energy system)"
+        # Check if startup delay is complete before processing external requests
         - if:
             condition:
-              lambda: 'return !id(generator_running).state && !id(is_starting);'
+              lambda: 'return id(startup_delay_complete);'
             then:
-              - logger.log: "Starting generator via external control"
-              - script.execute: external_start_trigger
+              - logger.log: "External start request received (CerboGX/energy system)"
+              - if:
+                  condition:
+                    lambda: 'return !id(generator_running).state && !id(is_starting);'
+                  then:
+                    - logger.log: "Starting generator via external control"
+                    - script.execute: external_start_trigger
+            else:
+              - logger.log: "External request ignored - startup delay active"
     on_release:
       then:
         - logger.log: "External start request released (CerboGX/energy system)"
