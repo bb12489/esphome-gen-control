@@ -139,7 +139,7 @@ Both use same UI/styling but standalone has additional features (auto-refresh, c
 ### Modifying Start Sequence
 1. Edit `start_sequence` script (line ~414)
 2. Test retry logic thoroughly
-3. Update starter engagement time via `starter_time` number component
+3. Second button press uses fixed 500ms delay (generator controls starter duration internally)
 4. Consider impact on `is_starting` flag and `start_attempt` counter
 
 ### Changing Relay Logic

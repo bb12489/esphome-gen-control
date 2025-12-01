@@ -445,12 +445,13 @@ Bevrlink accepts 7-24V DC input.
    - **Oil Change Interval**: 100 hours (default)
    - **Start Retry Attempts**: 2 (default)
    - **Start Retry Delay**: 10 seconds (default)
-   - **Starter Engagement Time**: 3 seconds (adjust if needed)
    - **Auto-Shutdown Timer**: 0 (disabled) or set as desired
    - **Startup Delay**: 60 seconds (prevents start on power-up)
    - **Failed Start Lockout**: 15 minutes (default)
    - **Cooldown Period**: 3 minutes (default)
    - **Low Voltage Warning**: 11.5V (default)
+
+   Note: Starter engagement duration is controlled by the generator's internal timer (fixed 500ms button press)
 
 3. Test each setting to ensure it works as expected
 
@@ -497,13 +498,14 @@ The interface shows:
 #### Settings (Adjustable Numbers)
 - **Start Retry Attempts**: 1-5 attempts
 - **Start Retry Delay**: 10-60 seconds between attempts
-- **Starter Engagement Time**: 1-10 seconds starter motor runs
 - **Auto-Shutdown Timer**: 0-24 hours (0=disabled)
 - **Oil Change Interval**: 25-500 hours
 - **Startup Delay**: 0-300 seconds (prevents starts on boot)
 - **Failed Start Lockout**: 0-60 minutes
 - **Cooldown Period**: 0-15 minutes
 - **Low Voltage Warning**: 10-12.5V threshold
+
+Note: Starter engagement duration is handled by the generator's internal timer
 
 #### Monitoring
 - **Hours Until Oil Change**: Countdown to next service
@@ -565,14 +567,14 @@ The complete ESPHome YAML configuration is provided in a separate artifact. Key 
 2. **Choke issue**: Auto-choke may be stuck
 3. **Spark plug**: Fouled or disconnected
 4. **Low battery**: Check voltage < 11.5V
-5. **Starter relay timing**: Increase "Starter Engagement Time"
+5. **Start button relay**: May not be energizing long enough
 
 **Solutions**:
 - Verify generator starts manually first
 - Check all physical connections on generator
-- Adjust starter engagement time up to 5-6 seconds
 - Check battery voltage under load
 - Verify spark plug wire connected
+- Increase retry attempts to give generator multiple chances
 
 ### Relays Not Clicking
 
@@ -900,8 +902,8 @@ A: The web interface is mobile-responsive. For native app experience, use Home A
 **Q: Can I add a physical start/stop button at the house?**
 A: Yes! Wire normally-open momentary buttons to ESP32 GPIO pins and add to the configuration.
 
-**Q: What's the maximum starter engagement time?**
-A: Hardware supports up to 10 seconds, but most generators should start within 3-5 seconds.
+**Q: How long does the starter engage?**
+A: The generator's internal timer controls starter duration. The ESP32 sends a brief 500ms button press to trigger the start sequence.
 
 **Q: Does this support load shedding?**
 A: No, this only controls the generator. Load management requires separate equipment.

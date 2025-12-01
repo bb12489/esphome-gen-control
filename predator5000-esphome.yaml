@@ -171,20 +171,7 @@ number:
     unit_of_measurement: "s"
     restore_value: true
     mode: box
-    
-  - platform: template
-    name: "Starter Engagement Time"
-    id: starter_time
-    icon: "mdi:timer-cog"
-    optimistic: true
-    min_value: 1
-    max_value: 10
-    step: 0.5
-    initial_value: 3
-    unit_of_measurement: "s"
-    restore_value: true
-    mode: box
-  
+
   # Hour meter - manually adjustable with validation
   - platform: template
     name: "Generator Hour Meter"
@@ -438,10 +425,10 @@ script:
       - switch.turn_off: start_button
       - delay: 1s
       
-      # Second press - Engage starter
+      # Second press - Engage starter (generator controls starter duration internally)
       - logger.log: "Second button press - engaging starter"
       - switch.turn_on: start_button
-      - delay: !lambda 'return id(starter_time).state * 1000;'
+      - delay: 500ms
       - switch.turn_off: start_button
       
       # Wait and check if we need to retry
