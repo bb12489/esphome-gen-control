@@ -191,10 +191,9 @@ Bevrlink GPIO7 → INA219 #2 SCL (shared with INA219 #1)
    - Current should show positive (charging battery)
 
 3. **Verify in dashboard:**
-   - "Battery Voltage" sensor updates every 10 seconds
-   - "Battery Current" shows draw/charge
-   - "Battery Power" calculated correctly
-   - "Battery Health" gauge shows 0-100%
+   - "Starter Battery Voltage" sensor updates every 10 seconds
+   - "Starter Battery Health" gauge shows 0-100%
+   - Note: Current and power sensors are monitored internally but not exposed in UI
 
 ### Battery Health Calculation
 
@@ -309,7 +308,9 @@ i2c:
 3. Compare to multimeter reading
 4. No calibration needed - INA219 is accurate out of box
 
-### Battery Current Shows Backwards
+### Battery Current Shows Backwards (Internal Sensor)
+
+**Note:** Battery current sensor is internal (not exposed in UI) but still monitored for system health.
 
 **Problem:** Charging shows negative, discharging positive
 

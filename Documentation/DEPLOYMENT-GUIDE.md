@@ -125,8 +125,8 @@ Visit `http://[ESP-IP]/`
 
 Verify:
 - [x] Page loads without errors
-- [x] "Battery Voltage" sensor shows reading (should be 12-13V)
-- [x] "Generator DC Voltage" sensor shows 0V (gen off) or 12-14V (gen running)
+- [x] "Starter Battery Voltage" sensor shows reading (should be 12-13V)
+- [x] "Generator Output Voltage" sensor shows 0V (gen off) or 12-14V (gen running)
 - [x] All buttons visible and clickable
 - [x] Status shows "Ready" (not "Startup Delay Active" after 60 seconds)
 

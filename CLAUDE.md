@@ -53,12 +53,14 @@ The generator uses a complex two-button-press start sequence requiring precise r
 **INA219 #1** (address 0x40, default/no bridge):
 - Monitors generator DC output receptacle (front panel)
 - Provides running detection (voltage only present when engine running)
-- Sensors: `dc_voltage`, `dc_current`, `dc_power`
+- **Exposed sensor**: "Generator Output Voltage" (`dc_voltage`)
+- **Internal only**: current, power, shunt voltage (not shown in UI)
 
 **INA219 #2** (address 0x41, **REQUIRES A0 solder bridge**):
-- Monitors 12V battery for health/charge state
+- Monitors 12V starter battery for health/charge state
 - Pre-start voltage validation
-- Sensors: `battery_voltage`, `battery_current`, `battery_power`
+- **Exposed sensors**: "Starter Battery Voltage" (`battery_voltage`), "Starter Battery Health" (calculated %)
+- **Internal only**: current, power, shunt voltage (not shown in UI)
 - **CRITICAL**: Without A0 bridge, both sensors conflict at 0x40
 
 ### Relay Wiring (Bevrlink 4-Channel Board)
@@ -99,12 +101,14 @@ Both use same UI/styling but standalone has additional features (auto-refresh, c
 
 ## Critical Implementation Details
 
-### Battery vs DC Voltage Sensors
-- `battery_voltage` (INA219 #2): Always reflects battery state, use for pre-start checks
-- `dc_voltage` (INA219 #1): Only shows voltage when generator running, use for running detection
+### Battery vs Generator Output Sensors
+- `battery_voltage` (INA219 #2, "Starter Battery Voltage"): Always reflects battery state, use for pre-start checks
+- `dc_voltage` (INA219 #1, "Generator Output Voltage"): Only shows voltage when generator running, use for running detection
 
 **Wrong**: `id(dc_voltage).state < id(low_voltage_threshold).state` (always 0V when off)
 **Correct**: `id(battery_voltage).state < id(low_voltage_threshold).state`
+
+**Sensor Visibility**: Only voltage sensors are exposed in UI/Home Assistant. Current and power sensors exist internally for system monitoring but are not shown to users to reduce clutter.
 
 ### Failed Start Lockout
 - After all retry attempts exhausted, `failed_start_lockout_time` set to current millis()

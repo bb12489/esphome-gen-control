@@ -615,14 +615,18 @@ sensor:
     address: 0x40
     shunt_resistance: 0.1 ohm
     current:
-      name: "Generator DC Current"
       id: dc_current
+      internal: true  # Not exposed - only used internally
     power:
-      name: "Generator DC Power"
       id: dc_power
+      internal: true  # Not exposed - only used internally
     bus_voltage:
-      name: "Generator DC Voltage"
+      name: "Generator Output Voltage"
       id: dc_voltage
+      icon: "mdi:lightning-bolt"
+      unit_of_measurement: "V"
+      device_class: voltage
+      accuracy_decimals: 1
       on_value:
         then:
           - if:
@@ -637,7 +641,8 @@ sensor:
                     id: generator_running
                     state: OFF
     shunt_voltage:
-      name: "Generator DC Shunt Voltage"
+      id: dc_shunt_voltage
+      internal: true  # Not exposed - only used internally
     max_voltage: 16V
     max_current: 10A
     update_interval: 2s
@@ -651,16 +656,17 @@ sensor:
     address: 0x41
     shunt_resistance: 0.1 ohm
     current:
-      name: "Battery Current"
       id: battery_current
+      internal: true  # Not exposed - only used internally
       filters:
         - multiply: -1  # Invert if needed for correct charge/discharge direction
     power:
-      name: "Battery Power"
       id: battery_power
+      internal: true  # Not exposed - only used internally
     bus_voltage:
-      name: "Battery Voltage"
+      name: "Starter Battery Voltage"
       id: battery_voltage
+      icon: "mdi:car-battery"
       unit_of_measurement: "V"
       device_class: voltage
       accuracy_decimals: 2
@@ -682,7 +688,8 @@ sensor:
                           id: low_battery_warning
                           state: OFF
     shunt_voltage:
-      name: "Battery Shunt Voltage"
+      id: battery_shunt_voltage
+      internal: true  # Not exposed - only used internally
     max_voltage: 16V
     max_current: 5A
     update_interval: 10s
@@ -715,9 +722,9 @@ sensor:
       float remaining = id(oil_change_interval).state - hours_since_change;
       return max(0.0f, remaining);
   
-  # Battery health percentage (uses BATTERY sensor, not DC output)
+  # Starter battery health percentage (uses BATTERY sensor, not DC output)
   - platform: template
-    name: "Battery Health"
+    name: "Starter Battery Health"
     id: battery_health
     icon: "mdi:battery-heart-variant"
     unit_of_measurement: "%"
