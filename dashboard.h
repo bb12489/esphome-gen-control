@@ -272,16 +272,16 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
 class DashboardServer : public Component {
  public:
   void setup() override {
-    auto *server = esphome::web_server_base::get_web_server_base();
+    auto *server = esphome::web_server_base::global_web_server_base;
     if (server == nullptr) {
       ESP_LOGE("dashboard", "Web server base not available");
       return;
     }
-    
+
     server->get_server()->on("/dashboard", HTTP_GET, [](AsyncWebServerRequest *request) {
-      request->send_P(200, "text/html", DASHBOARD_HTML);
+      request->send(200, "text/html", DASHBOARD_HTML);
     });
-    
+
     ESP_LOGI("dashboard", "Custom dashboard available at /dashboard");
   }
 };

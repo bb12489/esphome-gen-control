@@ -410,10 +410,10 @@ Bevrlink accepts 7-24V DC input.
    - Verify cooldown period works (if enabled)
    - Verify clean shutdown
    
-3. **Emergency stop test**:
+3. **Stop generator test**:
    - Start generator
-   - Use "Emergency Stop" button
-   - Should stop immediately (no cooldown)
+   - Use "Stop Generator" button
+   - Should initiate shutdown sequence
    
 4. **Failed start test** (optional):
    - Remove spark plug wire
@@ -483,8 +483,7 @@ The interface shows:
 
 #### Control Buttons
 - **Start Generator**: Initiates full automatic start sequence
-- **Stop Generator**: Normal shutdown with cooldown period
-- **Emergency Stop**: Immediate shutdown, no cooldown
+- **Stop Generator**: Initiates shutdown sequence
 - **Press Start Button**: Manual button press for testing
 - **Reset Oil Change Reminder**: After performing oil change
 
@@ -921,7 +920,7 @@ A: Update secrets.yaml file and re-flash firmware, or use the fallback AP to rec
 
 ## Advanced Customization
 
-### Adding Physical Emergency Stop Button
+### Adding Physical Stop Button
 
 Add to ESPHome YAML:
 
@@ -932,14 +931,14 @@ binary_sensor:
       number: GPIO21
       mode: INPUT_PULLUP
       inverted: true
-    name: "Physical Emergency Stop"
+    name: "Physical Stop Button"
     device_class: safety
     on_press:
-      - logger.log: "Physical emergency stop pressed!"
-      - button.press: emergency_stop_button
+      - logger.log: "Physical stop button pressed!"
+      - button.press: stop_generator_button
 ```
 
-Wire normally-closed button between GPIO21 and GND.
+Wire normally-open momentary button between GPIO21 and GND.
 
 ### Adding Status LEDs
 

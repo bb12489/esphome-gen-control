@@ -375,15 +375,7 @@ button:
     icon: "mdi:stop-circle"
     on_press:
       - script.execute: shutdown_generator
-  
-  # Emergency stop
-  - platform: template
-    name: "Emergency Stop"
-    icon: "mdi:alert-octagon"
-    on_press:
-      - logger.log: "Emergency stop activated - immediate shutdown"
-      - script.execute: shutdown_generator
-  
+
   # Reset oil change reminder
   - platform: template
     name: "Reset Oil Change Reminder"
