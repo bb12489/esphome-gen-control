@@ -152,7 +152,7 @@ number:
     id: retry_attempts
     icon: "mdi:repeat"
     optimistic: true
-    min_value: 1
+    min_value: 0
     max_value: 5
     step: 1
     initial_value: 2
@@ -394,8 +394,8 @@ script:
     mode: single
     then:
       - lambda: 'id(start_attempt)++;'
-      - logger.log: 
-          format: "Start attempt %d of %.0f"
+      - logger.log:
+          format: "Start attempt %d (retry attempts configured: %.0f)"
           args: [ 'id(start_attempt)', 'id(retry_attempts).state' ]
       
       # Ensure eco throttle is OFF
@@ -443,7 +443,7 @@ script:
             # Check if we should retry
             - if:
                 condition:
-                  lambda: 'return id(start_attempt) < id(retry_attempts).state;'
+                  lambda: 'return id(start_attempt) <= id(retry_attempts).state;'
                 then:
                   - logger.log: 
                       format: "Waiting %.0f seconds before retry"
