@@ -60,13 +60,13 @@ Added clarifying comments about:
 ### Option 1: Use the Corrected File
 ```bash
 # Backup original
-cp predator5000-esphome.yaml predator5000-esphome.backup
+cp esphome/predator5000-esphome.yaml predator5000-esphome.backup
 
 # Replace with corrected version
-cp predator5000-esphome-CORRECTED.yaml predator5000-esphome.yaml
+cp predator5000-esphome-CORRECTED.yaml esphome/predator5000-esphome.yaml
 
 # Compile and upload
-esphome run predator5000-esphome.yaml
+esphome run esphome/predator5000-esphome.yaml
 ```
 
 ### Option 2: Manual Fixes

@@ -4,7 +4,7 @@
 
 All recommended corrections from the code review have been applied to your repository:
 
-### Code Fixes (predator5000-esphome.yaml)
+### Code Fixes (esphome/predator5000-esphome.yaml)
 1. ✅ Removed duplicate `web_server` configuration
 2. ✅ Removed duplicate INA219 sensor definition  
 3. ✅ Fixed battery voltage sensor reference (dc_voltage → battery_voltage)
@@ -36,21 +36,21 @@ All recommended corrections from the code review have been applied to your repos
 cd path/to/esphome-gen-control
 
 # 1. Create secrets file if not exists
-cp secrets.yaml.example secrets.yaml
+cp esphome/secrets.yaml.example esphome/secrets.yaml
 
 # 2. Edit secrets with your credentials
-nano secrets.yaml
+nano esphome/secrets.yaml
 # Add your WiFi SSID, password, API key, OTA password
 
 # 3. Compile to check for errors
-esphome compile predator5000-esphome.yaml
+esphome compile esphome/esphome/predator5000-esphome.yaml
 
 # 4. Upload to ESP32
 # First time: Connect via USB
-esphome upload predator5000-esphome.yaml
+esphome upload esphome/esphome/predator5000-esphome.yaml
 
 # Subsequent times: OTA update
-esphome run predator5000-esphome.yaml --device [IP_ADDRESS]
+esphome run esphome/esphome/predator5000-esphome.yaml --device [IP_ADDRESS]
 ```
 
 ### Option 2: Update Existing Installation
@@ -59,14 +59,14 @@ esphome run predator5000-esphome.yaml --device [IP_ADDRESS]
 # Navigate to project
 cd path/to/esphome-gen-control
 
-# Your secrets.yaml should already exist
+# Your esphome/secrets.yaml should already exist
 # If not, copy from example and edit
 
 # Compile
-esphome compile predator5000-esphome.yaml
+esphome compile esphome/esphome/predator5000-esphome.yaml
 
 # OTA update to running device
-esphome run predator5000-esphome.yaml
+esphome run esphome/esphome/predator5000-esphome.yaml
 ```
 
 ---
@@ -109,7 +109,7 @@ Leave NC terminal unconnected
 
 ### 1. Compilation Check
 ```bash
-esphome compile predator5000-esphome.yaml
+esphome compile esphome/esphome/predator5000-esphome.yaml
 ```
 
 Expected result:
@@ -136,7 +136,7 @@ Verify:
 - Should load compact dashboard interface
 
 **Standalone Dashboard**: 
-- Open `generator-dashboard.html` in browser
+- Open `webapp/index.html` in browser
 - Enter ESP32 IP address
 - Should connect and show real-time data
 
@@ -243,7 +243,7 @@ Your deployment is successful when:
 
 ### "Duplicate sensor 'dc_voltage'"
 **Cause**: Old version of file still present  
-**Fix**: Ensure you're using the updated predator5000-esphome.yaml
+**Fix**: Ensure you're using the updated esphome/predator5000-esphome.yaml
 
 ### "Communication with INA219 failed"
 **Cause**: A0 bridge missing on INA219 #2  
@@ -269,14 +269,14 @@ Your deployment is successful when:
 
 In `path/to/esphome-gen-control/`:
 
-1. ✅ `predator5000-esphome.yaml` - Main config (all fixes applied)
+1. ✅ `esphome/esphome/predator5000-esphome.yaml` - Main config (all fixes applied)
 2. ✅ `CHANGELOG.md` - Complete change history (NEW)
 3. ✅ `DOCUMENTATION-UPDATES.md` - Doc improvements summary (NEW)
-4. ✅ `secrets.yaml.example` - Template for credentials (already existed)
+4. ✅ `esphome/secrets.yaml.example` - Template for credentials (already existed)
 
 Files NOT modified (but documentation references updated):
-- `dashboard.h` - No changes needed
-- `generator-dashboard.html` - No changes needed
+- `esphome/dashboard.h` - No changes needed
+- `webapp/index.html` - No changes needed
 - `battery-monitoring-guide.md` - Documentation enhanced (in DOCUMENTATION-UPDATES.md)
 - `external-control-guide.md` - Documentation corrected (in DOCUMENTATION-UPDATES.md)
 - `dashboard-setup-guide.md` - Clarification added (in DOCUMENTATION-UPDATES.md)

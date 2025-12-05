@@ -2,7 +2,7 @@
 
 ## Date: 2024
 ## Reviewed Files:
-- predator5000-esphome.yaml
+- esphome/predator5000-esphome.yaml
 - dashboard.h
 - generator-dashboard.html
 - external-control-guide.md
@@ -15,7 +15,7 @@
 ## ⚠️ CRITICAL ISSUES (Must Fix Before Deployment)
 
 ### 1. **Duplicate web_server Configuration**
-**Location:** `predator5000-esphome.yaml` lines 43-49 and 55-234
+**Location:** `esphome/predator5000-esphome.yaml` lines 43-49 and 55-234
 
 **Problem:** Two `web_server:` blocks defined - ESPHome will only use the last one, making the first definition pointless.
 
@@ -30,7 +30,7 @@
 ---
 
 ### 2. **Duplicate INA219 Sensor Definition**
-**Location:** `predator5000-esphome.yaml` lines 598-626
+**Location:** `esphome/predator5000-esphome.yaml` lines 598-626
 
 **Problem:** INA219 sensor at address 0x40 is defined TWICE with identical configuration.
 
@@ -45,7 +45,7 @@
 ---
 
 ### 3. **Wrong Voltage Sensor in Battery Check**
-**Location:** `predator5000-esphome.yaml` line 361
+**Location:** `esphome/predator5000-esphome.yaml` line 361
 
 **Problem:** Battery voltage check uses `id(dc_voltage).state` which reads the GENERATOR DC OUTPUT, not the battery.
 
@@ -86,7 +86,7 @@
 ---
 
 ### 5. **Session Runtime Lost on Reboot**
-**Location:** `predator5000-esphome.yaml` lines 584-590
+**Location:** `esphome/predator5000-esphome.yaml` lines 584-590
 
 **Problem:** If ESP32 reboots while generator is running, `session_start_time` is reset to 0 (not restored).
 
@@ -108,7 +108,7 @@
 ---
 
 ### 6. **No HTTP Request Timeout Configuration**
-**Location:** `predator5000-esphome.yaml` line 53
+**Location:** `esphome/predator5000-esphome.yaml` line 53
 
 **Problem:** `http_request:` component has no timeout specified.
 
@@ -126,7 +126,7 @@ http_request:
 ## 💡 MINOR ISSUES / IMPROVEMENTS
 
 ### 7. **External Control Could Be More Robust**
-**Location:** `predator5000-esphome.yaml` lines 724-748
+**Location:** `esphome/predator5000-esphome.yaml` lines 724-748
 
 **Current Implementation:** Uses both `on_press` and `on_release` triggers.
 
@@ -176,7 +176,7 @@ button:
 ---
 
 ### 9. **No Hour Meter Validation**
-**Location:** `predator5000-esphome.yaml` lines 238-251
+**Location:** `esphome/predator5000-esphome.yaml` lines 238-251
 
 **Problem:** User can manually set hour meter to any value, including going backwards.
 
@@ -204,7 +204,7 @@ button:
 ---
 
 ### 10. **Insufficient Debouncing on External Control**
-**Location:** `predator5000-esphome.yaml` line 735
+**Location:** `esphome/predator5000-esphome.yaml` line 735
 
 **Current:** 100ms delayed_on, 500ms delayed_off
 
@@ -318,7 +318,7 @@ I've created `predator5000-esphome-corrected.yaml` with Priority 1 fixes applied
 - ✅ Added clarifying comments
 
 **To Deploy:**
-1. Rename `predator5000-esphome-corrected.yaml` to `predator5000-esphome.yaml`
+1. Rename `predator5000-esphome-corrected.yaml` to `esphome/predator5000-esphome.yaml`
 2. Create `secrets.yaml` with your WiFi credentials
 3. Compile and upload via ESPHome
 

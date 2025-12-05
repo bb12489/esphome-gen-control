@@ -18,7 +18,7 @@ Your generator dashboard is **100% self-contained** and requires **no external s
 
 1. The HTML dashboard file is in the artifact titled "Generator Control Dashboard"
 2. **Save it to your device:**
-   - **Desktop/Laptop**: Right-click → Save As → `generator-dashboard.html`
+   - **Desktop/Laptop**: Right-click → Save As → `webapp/index.html`
    - **Mobile**: Copy the HTML and save using a text editor app
 
 3. **Save location suggestions:**
@@ -46,7 +46,7 @@ This enables the REST API that the dashboard uses.
    - Option C: Use network scanner app (Fing, Network Analyzer)
 
 2. **Open the dashboard:**
-   - Double-click `generator-dashboard.html`
+   - Double-click `webapp/index.html`
    - Opens in your default browser
 
 3. **Enter device IP:**
@@ -111,7 +111,7 @@ If you see "Disconnected":
    - Name it "Generator Control"
 
 2. **Create desktop shortcut:**
-   - Right-click `generator-dashboard.html`
+   - Right-click `webapp/index.html`
    - "Create Shortcut" / "Make Alias"
    - Move to desktop
 
@@ -236,7 +236,7 @@ Then dashboard will prompt for login.
 The dashboard is just HTML/CSS/JavaScript!
 
 **To customize:**
-1. Open `generator-dashboard.html` in text editor
+1. Open `webapp/index.html` in text editor
 2. Find the `<style>` section
 3. Change colors, fonts, layouts
 4. Save and refresh browser

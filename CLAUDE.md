@@ -7,30 +7,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ESPHome-based generator control system for a Predator 5000 portable generator using an ESP32-C6 with a Bevrlink 4-channel relay board. Provides automated start/stop sequences, battery monitoring, hour meter tracking, oil change reminders, and integration with Victron Energy systems via external control.
 
 **Hardware Platform**: ESP32-C6-DevKitC-1 (using esp-idf framework)
-**Main Config**: `predator5000-esphome.yaml`
+**Main Config**: `esphome/predator5000-esphome.yaml`
 
 ## Development Commands
 
 ### Build and Deploy
 ```bash
 # Compile configuration (check for errors)
-esphome compile predator5000-esphome.yaml
+esphome compile esphome/predator5000-esphome.yaml
 
 # Upload via USB (first time or when OTA unavailable)
-esphome upload predator5000-esphome.yaml
+esphome upload esphome/predator5000-esphome.yaml
 
 # Upload via OTA (subsequent updates)
-esphome run predator5000-esphome.yaml
+esphome run esphome/predator5000-esphome.yaml
 
 # Upload to specific IP address
-esphome run predator5000-esphome.yaml --device 192.168.x.x
+esphome run esphome/predator5000-esphome.yaml --device 192.168.x.x
 
 # View logs in real-time
-esphome logs predator5000-esphome.yaml
+esphome logs esphome/predator5000-esphome.yaml
 ```
 
 ### Configuration
-- **Secrets**: Copy `secrets.yaml` (contains actual WiFi/API credentials, in .gitignore)
+- **Secrets**: Copy `esphome/secrets.yaml.example` to `esphome/secrets.yaml` and fill in your values (contains actual WiFi/API credentials, in .gitignore)
 - **Generate encryption key**: `esphome generate-encryption-key`
 
 ## Architecture
@@ -94,10 +94,10 @@ The generator uses a complex two-button-press start sequence requiring precise r
 
 Two dashboard implementations:
 
-1. **Embedded** (`dashboard.h`): C header file with HTML in PROGMEM, served by ESP32 web_server at `/dashboard`
-2. **Standalone** (`generator-dashboard.html`): Browser-based, connects to ESPHome API, user enters IP address
+1. **Embedded** (`esphome/dashboard.h`): C header file with HTML in PROGMEM, served by ESP32 web_server at `/dashboard`
+2. **Standalone PWA** (`webapp/index.html`): Progressive Web App, browser-based, connects to ESPHome API, user enters IP address
 
-Both use same UI/styling but standalone has additional features (auto-refresh, connection management).
+Both use same UI/styling but standalone has additional features (auto-refresh, connection management, PWA capabilities).
 
 ## Critical Implementation Details
 
@@ -132,7 +132,7 @@ Both use same UI/styling but standalone has additional features (auto-refresh, c
 
 ### Adding New Sensor
 1. Define sensor in appropriate platform section
-2. Add to dashboard HTML (both `dashboard.h` and `generator-dashboard.html`)
+2. Add to dashboard HTML (both `esphome/dashboard.h` and `webapp/index.html`)
 3. Update API fetch calls if exposed via ESPHome web server
 4. Consider adding to status text_sensor for quick visibility
 

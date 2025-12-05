@@ -110,7 +110,7 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 ### Code Files
 | File | Status | Changes |
 |------|--------|---------|
-| `predator5000-esphome.yaml` | ✅ Updated | All 11 code fixes applied |
+| `esphome/predator5000-esphome.yaml` | ✅ Updated | All 11 code fixes applied |
 
 ### Documentation Files Created
 | File | Purpose |
@@ -253,7 +253,7 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 ## 🚀 Deployment Checklist
 
 ### Pre-Deployment
-- [x] All code fixes applied to `predator5000-esphome.yaml`
+- [x] All code fixes applied to `esphome/predator5000-esphome.yaml`
 - [x] Documentation updated
 - [x] CHANGELOG.md created
 - [x] DEPLOYMENT-GUIDE.md created
@@ -264,8 +264,8 @@ A comprehensive code review identified 14 issues ranging from critical compilati
 1. ✅ Navigate to project directory
 2. ✅ Copy `secrets.yaml.example` to `secrets.yaml` (if not exists)
 3. ✅ Edit `secrets.yaml` with WiFi credentials
-4. ✅ Compile: `esphome compile predator5000-esphome.yaml`
-5. ✅ Upload: `esphome upload predator5000-esphome.yaml`
+4. ✅ Compile: `esphome compile esphome/predator5000-esphome.yaml`
+5. ✅ Upload: `esphome upload esphome/predator5000-esphome.yaml`
 
 ### Post-Deployment Verification
 1. ⏳ Check I2C scan shows 0x40 AND 0x41
@@ -301,7 +301,7 @@ If issues occur after deployment:
 
 | Issue | Likely Cause | Solution |
 |-------|--------------|----------|
-| Won't compile | Old file version | Use updated predator5000-esphome.yaml |
+| Won't compile | Old file version | Use updated esphome/predator5000-esphome.yaml |
 | Only sees 0x40 | Missing A0 bridge | Solder bridge A0 pads on INA219 #2 |
 | Battery shows 0V | Wrong wiring | Connect to battery, not DC output |
 | Won't start | Bad battery check | Fixed! Was using dc_voltage, now battery_voltage |

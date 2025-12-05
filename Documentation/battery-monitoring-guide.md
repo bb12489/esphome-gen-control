@@ -359,7 +359,7 @@ Your dashboard is a single HTML file that runs completely standalone:
 
 1. **Save the dashboard HTML file**
    - Find the artifact titled "Generator Control Dashboard"
-   - Save it as `generator-dashboard.html` on your device
+   - Save it as `webapp/index.html` on your device
 
 2. **Open the file in your browser**
    - Double-click the HTML file

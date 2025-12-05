@@ -240,7 +240,7 @@ Enhanced to check both INA219 sensors:
 
 ---
 
-## 5. predator5000-esphome.yaml (In-Code Documentation)
+## 5. esphome/predator5000-esphome.yaml (In-Code Documentation)
 
 ### Changes Made
 
