@@ -8,14 +8,13 @@ ESPHome-based control system for a Predator 5000 portable generator using an ESP
 - **Battery Monitoring**: Dual INA219 sensors for generator output and starter battery health
 - **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
 - **External Control Integration**: CerboGX/Victron Energy integration via GPIO
-- **Web Dashboards**: Embedded and standalone Progressive Web App (PWA) interfaces
+- **Web Dashboard**: Standalone Progressive Web App (PWA) interface for monitoring and control
 
 ## Project Structure
 
 ```
 esphome/
 ├── predator5000-esphome.yaml    # Main ESPHome configuration
-├── dashboard.h                   # Embedded web dashboard (C header)
 ├── secrets.yaml                  # Your credentials (not tracked, see secrets.yaml.example)
 └── secrets.yaml.example          # Template for credentials
 
@@ -58,8 +57,8 @@ esphome run esphome/predator5000-esphome.yaml
 
 ### 3. Access Dashboard
 
-- **Embedded**: Navigate to `http://[DEVICE-IP]/dashboard`
-- **Standalone PWA**: Open `webapp/index.html` in a browser
+- **Built-in Interface**: Navigate to `http://[DEVICE-IP]/` for basic ESPHome web interface
+- **PWA Dashboard**: Open `webapp/index.html` in a browser for full-featured control interface
 
 ## Hardware
 

@@ -1,7 +1,7 @@
 // Service Worker for Generator Control Dashboard PWA
 const CACHE_NAME = 'generator-dashboard-v1';
 const urlsToCache = [
-  './generator-dashboard.html',
+  './index.html',
   './manifest.json'
 ];
 
@@ -45,7 +45,7 @@ self.addEventListener('fetch', event => {
   }
 
   // For local files (HTML, manifest), use cache-first strategy
-  if (event.request.url.includes('generator-dashboard.html') ||
+  if (event.request.url.includes('index.html') ||
       event.request.url.includes('manifest.json')) {
     event.respondWith(
       caches.match(event.request)

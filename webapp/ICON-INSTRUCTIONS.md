@@ -14,7 +14,7 @@ The PWA requires two icon files to be created:
 2. Upload a logo or design
 3. Download the generated icons
 4. Rename to `icon-192.png` and `icon-512.png`
-5. Place in the same folder as `generator-dashboard.html`
+5. Place in the same folder as `index.html`
 
 ### Option 2: Create Manually
 Use any image editor (Photoshop, GIMP, Canva, etc.):
@@ -48,7 +48,7 @@ The PWA will work without icons, but:
 - Install experience won't be as polished
 
 **To test immediately:**
-1. Comment out icon lines in `generator-dashboard.html` (lines 19-21)
+1. Comment out icon lines in `index.html` (lines 19-21)
 2. Remove icon references in `manifest.json`
 3. PWA will install with default browser icon
 
@@ -56,7 +56,7 @@ The PWA will work without icons, but:
 
 ```
 esphome-gen-control/
-├── generator-dashboard.html   (updated with PWA support)
+├── index.html   (updated with PWA support)
 ├── manifest.json              (PWA configuration)
 ├── sw.js                      (Service worker)
 ├── icon-192.png              (← CREATE THIS)

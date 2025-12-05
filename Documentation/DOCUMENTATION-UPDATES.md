@@ -146,27 +146,29 @@ Removed all references to GPIO33 and second relay from diagrams. Updated ASCII a
 ```markdown
 ## Understanding Dashboard Versions
 
-This project includes **TWO** different dashboard options:
+This project provides **TWO** web interfaces:
 
-### Option 1: Embedded Dashboard (dashboard.h)
-**Access**: `http://[ESP-IP]/dashboard`
+### Built-in ESPHome Interface
+**Access**: `http://[ESP-IP]/`
 
 **Features**:
+- ✅ Basic ESPHome web interface
 - ✅ Served directly from ESP32
 - ✅ No separate files needed
-- ✅ Compact, lightweight design
 - ✅ Always available (built into firmware)
-- ✅ Auto-updates when ESP32 updates
+- ✅ Simple entity control and monitoring
 
-**Use When**: You want simplicity and don't need customization
+**Use When**: You need quick access to basic controls
 
-### Option 2: Standalone Dashboard (generator-dashboard.html)
-**Access**: Save HTML file, open in browser, enter IP
+### Standalone PWA Dashboard (webapp/index.html)
+**Access**: Open HTML file in browser, or host on web server
 
 **Features**:
-- ✅ Full-featured with dark mode design
+- ✅ Full-featured Progressive Web App
+- ✅ Dark mode design
 - ✅ Battery health gauge
-- ✅ Real-time charts and graphs
+- ✅ Real-time monitoring
+- ✅ Can be installed as app
 - ✅ Configuration panel for IP setup
 - ✅ Mobile-responsive design
 - ✅ IP address saved in browser

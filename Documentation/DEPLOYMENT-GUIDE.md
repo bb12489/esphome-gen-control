@@ -275,8 +275,7 @@ In `path/to/esphome-gen-control/`:
 4. ✅ `esphome/secrets.yaml.example` - Template for credentials (already existed)
 
 Files NOT modified (but documentation references updated):
-- `esphome/dashboard.h` - No changes needed
-- `webapp/index.html` - No changes needed
+- `webapp/index.html` - No changes needed (PWA dashboard)
 - `battery-monitoring-guide.md` - Documentation enhanced (in DOCUMENTATION-UPDATES.md)
 - `external-control-guide.md` - Documentation corrected (in DOCUMENTATION-UPDATES.md)
 - `dashboard-setup-guide.md` - Clarification added (in DOCUMENTATION-UPDATES.md)

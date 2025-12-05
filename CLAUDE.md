@@ -90,14 +90,16 @@ The generator uses a complex two-button-press start sequence requiring precise r
 - **Boot recovery**: If generator already running at boot, session timer resets (handles ESP32 reboots)
 - **Oil change logic**: Tracks hours since last oil change, alerts when interval reached
 
-### Dashboards
+### Dashboard
 
-Two dashboard implementations:
+**Standalone PWA** (`webapp/index.html`): Progressive Web App that connects to the ESPHome API. Features include:
+- Browser-based interface (must be hosted separately or opened locally)
+- User enters ESP32 IP address to connect
+- Auto-refresh and connection management
+- PWA capabilities (can be installed as an app)
+- Full control and monitoring interface
 
-1. **Embedded** (`esphome/dashboard.h`): C header file with HTML in PROGMEM, served by ESP32 web_server at `/dashboard`
-2. **Standalone PWA** (`webapp/index.html`): Progressive Web App, browser-based, connects to ESPHome API, user enters IP address
-
-Both use same UI/styling but standalone has additional features (auto-refresh, connection management, PWA capabilities).
+The ESP32 provides a basic built-in web interface at `http://[DEVICE-IP]/` for basic monitoring.
 
 ## Critical Implementation Details
 
@@ -132,8 +134,8 @@ Both use same UI/styling but standalone has additional features (auto-refresh, c
 
 ### Adding New Sensor
 1. Define sensor in appropriate platform section
-2. Add to dashboard HTML (both `esphome/dashboard.h` and `webapp/index.html`)
-3. Update API fetch calls if exposed via ESPHome web server
+2. Add to PWA dashboard (`webapp/index.html`) if needed
+3. Update API fetch calls if exposing via ESPHome web server
 4. Consider adding to status text_sensor for quick visibility
 
 ### Modifying Start Sequence

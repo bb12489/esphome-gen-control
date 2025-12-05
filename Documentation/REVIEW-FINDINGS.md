@@ -3,12 +3,13 @@
 ## Date: 2024
 ## Reviewed Files:
 - esphome/predator5000-esphome.yaml
-- dashboard.h
-- generator-dashboard.html
+- webapp/index.html (PWA dashboard)
 - external-control-guide.md
 - battery-monitoring-guide.md
 - dashboard-setup-guide.md
 - predator5000-install-guide.md
+
+**Note**: dashboard.h has been removed - project now uses only the standalone PWA dashboard.
 
 ---
 
@@ -219,19 +220,16 @@ filters:
 
 ## 📋 DOCUMENTATION ISSUES
 
-### 11. **Generator Dashboard HTML Mismatch**
-**Location:** `generator-dashboard.html` vs `dashboard.h`
+### 11. **Generator Dashboard HTML Mismatch** ✅ RESOLVED
+**Location:** `webapp/index.html` (formerly generator-dashboard.html)
 
-**Finding:** Two different dashboard versions exist:
-- `dashboard.h` - Embedded in ESP32, served at `/dashboard`
-- `generator-dashboard.html` - Standalone file for local use
+**Original Finding:** Two different dashboard versions existed which could confuse users.
 
-**Issue:** They have different features and layouts, which could confuse users.
-
-**Recommendation:** 
-- Clearly document which dashboard to use when
-- Consider making them identical in features
-- Or remove one to avoid confusion
+**Resolution:**
+- ✅ Removed `dashboard.h` (embedded dashboard)
+- ✅ Project now uses only standalone PWA at `webapp/index.html`
+- ✅ ESP32 provides basic built-in ESPHome interface at `http://[IP]/`
+- ✅ Clear documentation of both interfaces in README and guides
 
 ---
 
