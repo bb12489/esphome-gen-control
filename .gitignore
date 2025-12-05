@@ -8,3 +8,10 @@
 .DS_Store
 .AppleDouble
 .LSOverride
+
+# Code review and correction documents
+Documentation/DEPLOYMENT-GUIDE.md
+Documentation/DOCUMENTATION-UPDATES.md
+Documentation/QUICK-FIX-GUIDE.md
+Documentation/README-CORRECTIONS.md
+Documentation/REVIEW-FINDINGS.md
