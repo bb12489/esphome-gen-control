@@ -31,7 +31,6 @@ Documentation/
 ├── dashboard-setup-guide.md
 └── DEPLOYMENT-GUIDE.md
 
-CLAUDE.md                          # AI assistant development guide
 CHANGELOG.md                       # Project changelog
 ```
 
@@ -81,8 +80,6 @@ See the [Documentation](Documentation/) folder for detailed guides:
 ## Development
 
 This project uses [ESPHome](https://esphome.io/) for configuration and deployment.
-
-For AI-assisted development with Claude Code, see [CLAUDE.md](CLAUDE.md) for project-specific guidance.
 
 ## License
 
