@@ -122,6 +122,36 @@
             color: #ef4444;
         }
 
+        .status-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-left: auto;
+        }
+
+        .pill-button {
+            background: rgba(71, 85, 105, 0.6);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 999px;
+            padding: 8px 12px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .pill-button:hover:not(:disabled) {
+            background: rgba(96, 165, 250, 0.15);
+            border-color: rgba(96, 165, 250, 0.4);
+            color: #bfdbfe;
+        }
+
+        .pill-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -344,6 +374,18 @@
             font-size: 18px;
         }
 
+        .alert-close {
+            margin-left: auto;
+            cursor: pointer;
+            color: #cbd5e1;
+            font-weight: 700;
+            padding: 0 4px;
+        }
+
+        .alert-close:hover {
+            color: #f1f5f9;
+        }
+
         .settings-group {
             margin-bottom: 18px;
         }
@@ -499,9 +541,15 @@
                 <div class="connection-status disconnected" id="connectionStatus">
                     ● Disconnected
                 </div>
-                <div style="font-size: 12px; color: #64748b; margin-left: auto;">
-                    Updated: <span id="lastUpdate">--:--:--</span>
+                <div class="status-actions">
+                    <span class="connection-status" id="latencyStatus" style="color: #94a3b8;">-- ms</span>
+                    <button class="pill-button" id="reconnectBtn" onclick="manualReconnect()">↻ Reconnect</button>
+                    <button class="pill-button" onclick="openConfig()">Change IP</button>
+                    <button class="pill-button" onclick="refreshCache()">Refresh Cache</button>
                 </div>
+            </div>
+            <div style="font-size: 12px; color: #64748b; margin-top: 6px;">
+                Updated: <span id="lastUpdate">--:--:--</span>
             </div>
         </div>
 
@@ -670,7 +718,10 @@
 
     <script>
         let deviceIP = localStorage.getItem('generatorIP') || '';
-        let updateInterval = null;
+        let updateTimer = null;
+        let failureCount = 0;
+        const baseInterval = 2000;
+        const maxInterval = 15000;
 
         // Show/hide config panel
         if (!deviceIP) {
@@ -679,6 +730,10 @@
             document.getElementById('configPanel').style.display = 'none';
             document.getElementById('deviceIP').value = deviceIP;
             startUpdates();
+        }
+
+        function openConfig() {
+            document.getElementById('configPanel').style.display = 'block';
         }
 
         function saveConfig() {
@@ -693,73 +748,135 @@
         }
 
         function startUpdates() {
-            updateDashboard();
-            if (updateInterval) clearInterval(updateInterval);
-            updateInterval = setInterval(updateDashboard, 2000);
+            failureCount = 0;
+            clearTimeout(updateTimer);
+            runUpdate(true);
         }
 
-        async function fetchSensor(sensor) {
+        function manualReconnect() {
+            addAlert('success', '↻', 'Reconnecting...');
+            startUpdates();
+        }
+
+        function scheduleNextUpdate(delay) {
+            clearTimeout(updateTimer);
+            updateTimer = setTimeout(runUpdate, delay);
+        }
+
+        function setConnectionState(connected, message) {
+            const connStatus = document.getElementById('connectionStatus');
+            const latencyStatus = document.getElementById('latencyStatus');
+
+            if (connected) {
+                connStatus.className = 'connection-status connected';
+                connStatus.textContent = '● Connected';
+                latencyStatus.textContent = message;
+                latencyStatus.style.color = '#10b981';
+                document.getElementById('reconnectBtn').disabled = false;
+            } else {
+                connStatus.className = 'connection-status disconnected';
+                connStatus.textContent = '● Disconnected';
+                latencyStatus.textContent = message;
+                latencyStatus.style.color = '#ef4444';
+                document.getElementById('reconnectBtn').disabled = false;
+            }
+        }
+
+        async function runUpdate(skipDelay = false) {
+            if (!deviceIP) return;
+            const start = performance.now();
+            const success = await updateDashboard();
+            const latency = Math.round(performance.now() - start);
+
+            if (success) {
+                failureCount = 0;
+                setConnectionState(true, `${latency} ms`);
+                scheduleNextUpdate(skipDelay ? baseInterval : baseInterval);
+            } else {
+                failureCount += 1;
+                const delay = Math.min(maxInterval, Math.round(baseInterval * Math.pow(1.6, failureCount)));
+                setConnectionState(false, `Retry in ${(delay / 1000).toFixed(1)}s`);
+                const statusBadge = document.getElementById('mainStatus');
+                statusBadge.className = 'status-badge stopped';
+                statusBadge.innerHTML = '<span class="status-indicator"></span><span>Offline</span>';
+                scheduleNextUpdate(delay);
+            }
+        }
+
+        async function fetchEntity(path) {
             try {
-                const response = await fetch(`http://${deviceIP}/sensor/${sensor}`);
+                const response = await fetch(`http://${deviceIP}/${path}`);
                 const data = await response.json();
-                return parseFloat(data.state) || 0;
+                return data;
             } catch (e) {
                 return null;
             }
+        }
+
+        async function fetchSensor(slug) {
+            const data = await fetchEntity(`sensor/${slug}`);
+            if (!data) return null;
+            const value = parseFloat(data.state);
+            return Number.isFinite(value) ? value : null;
+        }
+
+        async function fetchNumber(slug) {
+            const data = await fetchEntity(`number/${slug}`);
+            if (!data) return null;
+            const value = parseFloat(data.state);
+            return Number.isFinite(value) ? value : null;
         }
 
         async function fetchTextSensor(sensor) {
-            try {
-                const response = await fetch(`http://${deviceIP}/text_sensor/${sensor}`);
-                const data = await response.json();
-                return data.state || '';
-            } catch (e) {
-                return null;
-            }
+            const data = await fetchEntity(`text_sensor/${sensor}`);
+            return data && typeof data.state === 'string' ? data.state : null;
         }
 
         async function fetchBinarySensor(sensor) {
-            try {
-                const response = await fetch(`http://${deviceIP}/binary_sensor/${sensor}`);
-                const data = await response.json();
-                return data.state === 'ON';
-            } catch (e) {
-                return false;
-            }
+            const data = await fetchEntity(`binary_sensor/${sensor}`);
+            if (!data) return null;
+            if (data.state === 'ON') return true;
+            if (data.state === 'OFF') return false;
+            return null;
         }
 
         async function updateDashboard() {
             try {
                 // Fetch all data
-                const batteryVoltage = await fetchSensor('battery_voltage');
-                const batteryHealth = await fetchSensor('battery_health');
-                const dcVoltage = await fetchSensor('generator_dc_voltage');
-                const dcCurrent = await fetchSensor('generator_dc_current');
-                const dcPower = await fetchSensor('generator_dc_power');
-                const totalHours = await fetchSensor('generator_hour_meter');
-                const sessionRuntime = await fetchSensor('current_session_runtime');
-                const hoursUntilOil = await fetchSensor('hours_until_oil_change');
-                const genRunning = await fetchBinarySensor('generator_running');
-                const genStatus = await fetchTextSensor('generator_status');
+                const [
+                    batteryVoltage,
+                    batteryHealth,
+                    dcVoltage,
+                    totalHours,
+                    sessionRuntime,
+                    hoursUntilOil,
+                    genRunning,
+                    genStatus
+                ] = await Promise.all([
+                    fetchSensor('starter_battery_voltage'),
+                    fetchSensor('starter_battery_health'),
+                    fetchSensor('generator_output_voltage'),
+                    fetchNumber('generator_hour_meter'),
+                    fetchSensor('current_session_runtime'),
+                    fetchSensor('hours_until_maintenance'),
+                    fetchBinarySensor('generator_running'),
+                    fetchTextSensor('generator_status')
+                ]);
 
-                // Update connection status
-                const connected = batteryVoltage !== null;
-                const connStatus = document.getElementById('connectionStatus');
-                if (connected) {
-                    connStatus.className = 'connection-status connected';
-                    connStatus.textContent = '● Connected';
-                } else {
-                    connStatus.className = 'connection-status disconnected';
-                    connStatus.textContent = '● Disconnected';
-                    return; // Don't update rest if disconnected
+                if (batteryVoltage === null || batteryHealth === null) {
+                    setConnectionState(false, 'No data');
+                    addAlert('danger', '⚠️', 'Lost connection to the device. Retrying...');
+                    return false;
                 }
 
                 // Update status badge
                 const statusBadge = document.getElementById('mainStatus');
-                if (genRunning) {
+                const running = genRunning === true;
+                const statusText = genStatus || 'Unknown';
+                if (running) {
                     statusBadge.className = 'status-badge running';
                     statusBadge.innerHTML = '<span class="status-indicator"></span><span>Running</span>';
-                } else if (genStatus.includes('Starting')) {
+                } else if (statusText.includes('Starting')) {
                     statusBadge.className = 'status-badge starting';
                     statusBadge.innerHTML = '<span class="status-indicator"></span><span>Starting...</span>';
                 } else {
@@ -776,14 +893,14 @@
                 document.getElementById('batteryGauge').style.strokeDashoffset = offset;
 
                 // Update runtime
-                document.getElementById('totalHours').textContent = totalHours.toFixed(1);
-                document.getElementById('sessionRuntime').textContent = sessionRuntime.toFixed(2);
-                document.getElementById('hoursUntilOil').textContent = hoursUntilOil.toFixed(1);
-                document.getElementById('nextOilChange').textContent = hoursUntilOil.toFixed(1);
+                document.getElementById('totalHours').textContent = totalHours !== null ? totalHours.toFixed(1) : '--';
+                document.getElementById('sessionRuntime').textContent = sessionRuntime !== null ? sessionRuntime.toFixed(2) : '--';
+                document.getElementById('hoursUntilOil').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
+                document.getElementById('nextOilChange').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
 
                 // Update oil progress
                 const oilProgress = document.getElementById('oilProgress');
-                const oilPercentage = (hoursUntilOil / 100) * 100;
+                const oilPercentage = hoursUntilOil !== null ? (hoursUntilOil / 100) * 100 : 0;
                 oilProgress.style.width = Math.min(100, oilPercentage) + '%';
                 if (oilPercentage < 20) {
                     oilProgress.className = 'progress-fill danger';
@@ -794,9 +911,9 @@
                 }
 
                 // Update generator output
-                document.getElementById('dcVoltage').textContent = dcVoltage.toFixed(1);
-                document.getElementById('dcCurrent').textContent = dcCurrent.toFixed(1);
-                document.getElementById('dcPower').textContent = Math.round(dcPower);
+                document.getElementById('dcVoltage').textContent = dcVoltage !== null ? dcVoltage.toFixed(1) : '--';
+                document.getElementById('dcCurrent').textContent = '--';
+                document.getElementById('dcPower').textContent = '--';
                 document.getElementById('genStatus').textContent = genStatus;
 
                 // Update timestamp
@@ -805,8 +922,12 @@
 
                 // Update alerts
                 updateAlerts(batteryHealth, hoursUntilOil, batteryVoltage);
+                return true;
             } catch (error) {
                 console.error('Update error:', error);
+                setConnectionState(false, 'Update error');
+                addAlert('danger', '⚠️', 'Failed to refresh data. Will retry automatically.');
+                return false;
             }
         }
 
@@ -814,25 +935,58 @@
             const container = document.getElementById('alertsContainer');
             container.innerHTML = '';
 
-            if (batteryHealth < 50) {
+            if (batteryHealth !== null && batteryHealth < 50) {
                 addAlert('warning', '⚠️', 'Battery health is low. Consider charging or replacing the battery.');
             }
 
-            if (hoursUntilOil < 10) {
+            if (hoursUntilOil !== null && hoursUntilOil < 10) {
                 addAlert('danger', '🛢️', `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`);
             }
 
-            if (batteryVoltage < 11.8 && batteryVoltage > 1) {
+            if (batteryVoltage !== null && batteryVoltage < 11.8 && batteryVoltage > 1) {
                 addAlert('warning', '🔋', 'Battery voltage is low. Generator may have difficulty starting.');
             }
         }
 
-        function addAlert(type, icon, message) {
+        function addAlert(type, icon, message, timeout = 7000) {
             const container = document.getElementById('alertsContainer');
+            const exists = Array.from(container.children).some(child => child.textContent.includes(message));
+            if (exists) return;
             const alert = document.createElement('div');
             alert.className = `alert alert-${type}`;
+            const close = document.createElement('span');
+            close.className = 'alert-close';
+            close.textContent = '×';
+            close.onclick = () => alert.remove();
             alert.innerHTML = `<span class="alert-icon">${icon}</span><span>${message}</span>`;
+            alert.appendChild(close);
             container.appendChild(alert);
+            if (timeout && Number.isFinite(timeout)) {
+                setTimeout(() => {
+                    if (alert.parentElement) alert.remove();
+                }, timeout);
+            }
+        }
+
+        async function refreshCache() {
+            if (!('serviceWorker' in navigator)) {
+                addAlert('warning', 'ℹ️', 'Service worker not supported in this browser.');
+                return;
+            }
+            try {
+                const registration = await navigator.serviceWorker.getRegistration();
+                if (registration?.waiting) {
+                    addAlert('success', '✓', 'Applying cached update...');
+                    registration.waiting.postMessage({ action: 'skipWaiting' });
+                } else if (registration) {
+                    await registration.update();
+                    addAlert('success', '✓', 'Cache refreshed.');
+                } else {
+                    addAlert('warning', 'ℹ️', 'No service worker registered yet.');
+                }
+            } catch (e) {
+                addAlert('danger', '⚠️', 'Failed to refresh cache.');
+            }
         }
 
         async function callButton(button) {
@@ -915,9 +1069,14 @@
         // Register service worker for PWA functionality
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
+                const secureContext = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+                if (!secureContext) {
+                    addAlert('warning', 'ℹ️', 'Service worker requires HTTPS or localhost. Using plain HTTP will disable caching.', 8000);
+                    return;
+                }
                 navigator.serviceWorker.register('./sw.js')
                     .then(registration => {
-                        console.log('Service Worker registered successfully:', registration.scope);
+                        addAlert('success', '✓', 'Service worker registered for offline cache.', 4000);
 
                         // Check for updates
                         registration.addEventListener('updatefound', () => {
@@ -925,16 +1084,13 @@
                             newWorker.addEventListener('statechange', () => {
                                 if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                                     // New version available
-                                    if (confirm('New version available! Reload to update?')) {
-                                        newWorker.postMessage({ action: 'skipWaiting' });
-                                        window.location.reload();
-                                    }
+                                    addAlert('warning', 'ℹ️', 'New version available. Click "Refresh Cache" to update.', 7000);
                                 }
                             });
                         });
                     })
                     .catch(error => {
-                        console.log('Service Worker registration failed:', error);
+                        addAlert('danger', '⚠️', 'Service worker registration failed.');
                     });
             });
 
