@@ -387,6 +387,7 @@ button:
           format: "Oil change reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
       - component.update: hours_until_maintenance
+      - component.update: oil_change_status
 
 # Main start sequence script
 script:
@@ -577,15 +578,16 @@ text_sensor:
       return {"Ready"};
 
   - platform: template
-    name: "Oil Change Status Text"
-    id: oil_change_status_text
+    name: "Oil Change Status"
+    id: oil_change_status
     icon: "mdi:oil"
     update_interval: 60s
     lambda: |-
-      if (id(oil_change_due).state) {
+      float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
+      if (hours_since_change >= id(oil_change_interval).state) {
         return {"Oil Change Needed"};
       } else {
-        return {"OK"};
+        return {"Oil Ok"};
       }
 
 # WiFi signal sensor
@@ -763,16 +765,7 @@ binary_sensor:
               id(last_running_state) = false;
             }
         - component.update: hours_until_maintenance
-  
-  # Maintenance reminder
-  - platform: template
-    name: "Oil Change Status"
-    id: oil_change_due
-    icon: "mdi:oil"
-    lambda: |-
-      float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
-      return hours_since_change >= id(oil_change_interval).state;
-  
+
   # Failed start notification
   - platform: template
     name: "Start Failed"
