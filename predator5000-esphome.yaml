@@ -576,6 +576,18 @@ text_sensor:
       }
       return {"Ready"};
 
+  - platform: template
+    name: "Oil Change Status Text"
+    id: oil_change_status_text
+    icon: "mdi:oil"
+    update_interval: 60s
+    lambda: |-
+      if (id(oil_change_due).state) {
+        return {"Oil Change Needed"};
+      } else {
+        return {"OK"};
+      }
+
 # WiFi signal sensor
 sensor:
   - platform: wifi_signal
@@ -754,10 +766,9 @@ binary_sensor:
   
   # Maintenance reminder
   - platform: template
-    name: "Oil Change Due"
+    name: "Oil Change Status"
     id: oil_change_due
     icon: "mdi:oil"
-    device_class: problem
     lambda: |-
       float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
       return hours_since_change >= id(oil_change_interval).state;
