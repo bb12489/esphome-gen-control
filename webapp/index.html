@@ -665,16 +665,38 @@
             <!-- Maintenance -->
             <div class="card">
                 <h2><span class="card-icon">🔧</span> Maintenance</h2>
-                <div class="metric">
-                    <div class="metric-label">Next Oil Change</div>
-                    <div class="metric-value" style="font-size: 22px;">
-                        <span id="nextOilChange">--</span>
-                        <span class="metric-unit">hrs</span>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <div class="info-item-label">Oil Change</div>
+                        <div class="info-item-value"><span id="nextOilChange">--</span> hrs</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">Air Filter</div>
+                        <div class="info-item-value"><span id="nextAirFilter">--</span> hrs</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">Spark Plug</div>
+                        <div class="info-item-value"><span id="nextSparkPlug">--</span> hrs</div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-item-label">Carburetor</div>
+                        <div class="info-item-value"><span id="nextCarburetor">--</span> hrs</div>
                     </div>
                 </div>
-                <button class="button button-secondary" onclick="resetOil()">
-                    ♻️ Reset Oil Change Reminder
-                </button>
+                <div style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <button class="button button-secondary" onclick="resetOil()">
+                        ♻️ Oil Change
+                    </button>
+                    <button class="button button-secondary" onclick="resetAirFilter()">
+                        🌬️ Air Filter
+                    </button>
+                    <button class="button button-secondary" onclick="resetSparkPlug()">
+                        ⚡ Spark Plug
+                    </button>
+                    <button class="button button-secondary" onclick="resetCarburetor()">
+                        🔧 Carburetor
+                    </button>
+                </div>
                 <div style="margin-top: 20px;">
                     <div class="metric-label">Set Hour Meter</div>
                     <div style="display: flex; gap: 10px; margin-top: 8px;">
@@ -859,7 +881,13 @@
                     totalHours,
                     sessionRuntime,
                     hoursUntilOil,
+                    hoursUntilAirFilter,
+                    hoursUntilSparkPlug,
+                    hoursUntilCarburetor,
                     oilChangeInterval,
+                    airFilterInterval,
+                    sparkPlugInterval,
+                    carburetorInterval,
                     genRunning,
                     genStatus
                 ] = await Promise.all([
@@ -868,7 +896,13 @@
                     fetchNumber('generator_hour_meter'),
                     fetchSensor('current_session_runtime'),
                     fetchSensor('hours_until_oil_change'),
+                    fetchSensor('hours_until_air_filter_cleaning'),
+                    fetchSensor('hours_until_spark_plug_replacement'),
+                    fetchSensor('hours_until_carburetor_cleaning'),
                     fetchNumber('oil_change_interval'),
+                    fetchNumber('air_filter_interval'),
+                    fetchNumber('spark_plug_interval'),
+                    fetchNumber('carburetor_interval'),
                     fetchBinarySensor('generator_running'),
                     fetchTextSensor('generator_status')
                 ]);
@@ -911,7 +945,12 @@
                 document.getElementById('totalHours').textContent = totalHours !== null ? totalHours.toFixed(1) : '--';
                 document.getElementById('sessionRuntime').textContent = sessionRuntime !== null ? sessionRuntime.toFixed(2) : '--';
                 document.getElementById('hoursUntilOil').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
+
+                // Update maintenance items
                 document.getElementById('nextOilChange').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
+                document.getElementById('nextAirFilter').textContent = hoursUntilAirFilter !== null ? hoursUntilAirFilter.toFixed(1) : '--';
+                document.getElementById('nextSparkPlug').textContent = hoursUntilSparkPlug !== null ? hoursUntilSparkPlug.toFixed(1) : '--';
+                document.getElementById('nextCarburetor').textContent = hoursUntilCarburetor !== null ? hoursUntilCarburetor.toFixed(1) : '--';
 
                 // Update oil progress
                 const oilProgress = document.getElementById('oilProgress');
@@ -930,7 +969,7 @@
                 document.getElementById('lastUpdate').textContent = now.toLocaleTimeString();
 
                 // Update alerts
-                updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, batteryVoltage);
+                updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, hoursUntilAirFilter, airFilterInterval, hoursUntilSparkPlug, sparkPlugInterval, hoursUntilCarburetor, carburetorInterval, batteryVoltage);
                 return true;
             } catch (error) {
                 console.error('Update error:', error);
@@ -940,7 +979,7 @@
             }
         }
 
-        function updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, batteryVoltage) {
+        function updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, hoursUntilAirFilter, airFilterInterval, hoursUntilSparkPlug, sparkPlugInterval, hoursUntilCarburetor, carburetorInterval, batteryVoltage) {
             // Check each alert condition and add if not dismissed
             if (batteryHealth !== null && batteryHealth < 50) {
                 addAlert('warning', '⚠️', 'Battery health is low. Consider charging or replacing the battery.', 'battery_health');
@@ -954,6 +993,39 @@
                         ? 'Oil change required!'
                         : `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`;
                     addAlert('danger', '🛢️', message, 'oil_change');
+                }
+            }
+
+            // Show air filter alert when remaining hours are <= 15% of the interval
+            if (hoursUntilAirFilter !== null && airFilterInterval !== null) {
+                const threshold = airFilterInterval * 0.15;
+                if (hoursUntilAirFilter <= threshold) {
+                    const message = hoursUntilAirFilter <= 0
+                        ? 'Air filter cleaning required!'
+                        : `Air filter cleaning due soon! Only ${hoursUntilAirFilter.toFixed(1)} hours remaining.`;
+                    addAlert('warning', '🌬️', message, 'air_filter');
+                }
+            }
+
+            // Show spark plug alert when remaining hours are <= 15% of the interval
+            if (hoursUntilSparkPlug !== null && sparkPlugInterval !== null) {
+                const threshold = sparkPlugInterval * 0.15;
+                if (hoursUntilSparkPlug <= threshold) {
+                    const message = hoursUntilSparkPlug <= 0
+                        ? 'Spark plug replacement required!'
+                        : `Spark plug replacement due soon! Only ${hoursUntilSparkPlug.toFixed(1)} hours remaining.`;
+                    addAlert('warning', '⚡', message, 'spark_plug');
+                }
+            }
+
+            // Show carburetor alert when remaining hours are <= 15% of the interval
+            if (hoursUntilCarburetor !== null && carburetorInterval !== null) {
+                const threshold = carburetorInterval * 0.15;
+                if (hoursUntilCarburetor <= threshold) {
+                    const message = hoursUntilCarburetor <= 0
+                        ? 'Carburetor cleaning required!'
+                        : `Carburetor cleaning due soon! Only ${hoursUntilCarburetor.toFixed(1)} hours remaining.`;
+                    addAlert('warning', '🔧', message, 'carburetor');
                 }
             }
 
@@ -1058,6 +1130,24 @@
         async function resetOil() {
             if (confirm('Reset oil change reminder?')) {
                 await callButton('reset_oil_change_reminder');
+            }
+        }
+
+        async function resetAirFilter() {
+            if (confirm('Reset air filter reminder?')) {
+                await callButton('reset_air_filter_reminder');
+            }
+        }
+
+        async function resetSparkPlug() {
+            if (confirm('Reset spark plug reminder?')) {
+                await callButton('reset_spark_plug_reminder');
+            }
+        }
+
+        async function resetCarburetor() {
+            if (confirm('Reset carburetor reminder?')) {
+                await callButton('reset_carburetor_reminder');
             }
         }
 

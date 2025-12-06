@@ -248,7 +248,109 @@ number:
     on_value:
       then:
         - component.update: hours_until_maintenance
-  
+
+  # Air filter maintenance interval
+  - platform: template
+    name: "Air Filter Interval"
+    id: air_filter_interval
+    icon: "mdi:air-filter"
+    optimistic: true
+    min_value: 25
+    max_value: 200
+    step: 25
+    initial_value: 50
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_air_filter
+
+  # Last air filter cleaning hour meter reading
+  - platform: template
+    name: "Last Air Filter Cleaning at Hours"
+    id: last_air_filter_hours
+    icon: "mdi:air-filter"
+    optimistic: true
+    min_value: 0
+    max_value: 99999
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_air_filter
+
+  # Spark plug maintenance interval
+  - platform: template
+    name: "Spark Plug Interval"
+    id: spark_plug_interval
+    icon: "mdi:spark-plug"
+    optimistic: true
+    min_value: 50
+    max_value: 500
+    step: 50
+    initial_value: 100
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_spark_plug
+
+  # Last spark plug replacement hour meter reading
+  - platform: template
+    name: "Last Spark Plug Replacement at Hours"
+    id: last_spark_plug_hours
+    icon: "mdi:spark-plug"
+    optimistic: true
+    min_value: 0
+    max_value: 99999
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_spark_plug
+
+  # Carburetor maintenance interval
+  - platform: template
+    name: "Carburetor Interval"
+    id: carburetor_interval
+    icon: "mdi:engine"
+    optimistic: true
+    min_value: 100
+    max_value: 1000
+    step: 50
+    initial_value: 300
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_carburetor
+
+  # Last carburetor cleaning hour meter reading
+  - platform: template
+    name: "Last Carburetor Cleaning at Hours"
+    id: last_carburetor_hours
+    icon: "mdi:engine"
+    optimistic: true
+    min_value: 0
+    max_value: 99999
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "hrs"
+    restore_value: true
+    mode: box
+    on_value:
+      then:
+        - component.update: hours_until_carburetor
+
   # Startup delay (prevent accidental starts on boot)
   - platform: template
     name: "Startup Delay"
@@ -388,6 +490,42 @@ button:
           args: ['id(hour_meter).state']
       - component.update: hours_until_maintenance
       - component.update: oil_change_status
+
+  # Reset air filter reminder
+  - platform: template
+    name: "Reset Air Filter Reminder"
+    icon: "mdi:air-filter"
+    on_press:
+      - lambda: |-
+          id(last_air_filter_hours).publish_state(id(hour_meter).state);
+      - logger.log:
+          format: "Air filter reminder reset at %.1f hours"
+          args: ['id(hour_meter).state']
+      - component.update: hours_until_air_filter
+
+  # Reset spark plug reminder
+  - platform: template
+    name: "Reset Spark Plug Reminder"
+    icon: "mdi:spark-plug"
+    on_press:
+      - lambda: |-
+          id(last_spark_plug_hours).publish_state(id(hour_meter).state);
+      - logger.log:
+          format: "Spark plug reminder reset at %.1f hours"
+          args: ['id(hour_meter).state']
+      - component.update: hours_until_spark_plug
+
+  # Reset carburetor reminder
+  - platform: template
+    name: "Reset Carburetor Reminder"
+    icon: "mdi:engine"
+    on_press:
+      - lambda: |-
+          id(last_carburetor_hours).publish_state(id(hour_meter).state);
+      - logger.log:
+          format: "Carburetor reminder reset at %.1f hours"
+          args: ['id(hour_meter).state']
+      - component.update: hours_until_carburetor
 
 # Main start sequence script
 script:
@@ -714,7 +852,46 @@ sensor:
       float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
       float remaining = id(oil_change_interval).state - hours_since_change;
       return max(0.0f, remaining);
-  
+
+  # Hours until air filter cleaning
+  - platform: template
+    name: "Hours Until Air Filter Cleaning"
+    id: hours_until_air_filter
+    icon: "mdi:air-filter"
+    unit_of_measurement: "hrs"
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float hours_since_change = id(hour_meter).state - id(last_air_filter_hours).state;
+      float remaining = id(air_filter_interval).state - hours_since_change;
+      return max(0.0f, remaining);
+
+  # Hours until spark plug replacement
+  - platform: template
+    name: "Hours Until Spark Plug Replacement"
+    id: hours_until_spark_plug
+    icon: "mdi:spark-plug"
+    unit_of_measurement: "hrs"
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float hours_since_change = id(hour_meter).state - id(last_spark_plug_hours).state;
+      float remaining = id(spark_plug_interval).state - hours_since_change;
+      return max(0.0f, remaining);
+
+  # Hours until carburetor cleaning
+  - platform: template
+    name: "Hours Until Carburetor Cleaning"
+    id: hours_until_carburetor
+    icon: "mdi:engine"
+    unit_of_measurement: "hrs"
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float hours_since_change = id(hour_meter).state - id(last_carburetor_hours).state;
+      float remaining = id(carburetor_interval).state - hours_since_change;
+      return max(0.0f, remaining);
+
   # Starter battery health percentage (uses BATTERY sensor, not DC output)
   - platform: template
     name: "Starter Battery Health"
