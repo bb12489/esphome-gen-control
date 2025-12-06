@@ -287,7 +287,7 @@ number:
   - platform: template
     name: "Spark Plug Interval"
     id: spark_plug_interval
-    icon: "mdi:spark-plug"
+    icon: "mdi:flash-alert-outline"
     optimistic: true
     min_value: 50
     max_value: 500
@@ -304,7 +304,7 @@ number:
   - platform: template
     name: "Last Spark Plug Replacement at Hours"
     id: last_spark_plug_hours
-    icon: "mdi:spark-plug"
+    icon: "mdi:flash-alert-outline"
     optimistic: true
     min_value: 0
     max_value: 99999
@@ -506,7 +506,7 @@ button:
   # Reset spark plug reminder
   - platform: template
     name: "Reset Spark Plug Reminder"
-    icon: "mdi:spark-plug"
+    icon: "mdi:flash-alert-outline"
     on_press:
       - lambda: |-
           id(last_spark_plug_hours).publish_state(id(hour_meter).state);
@@ -870,7 +870,7 @@ sensor:
   - platform: template
     name: "Hours Until Spark Plug Replacement"
     id: hours_until_spark_plug
-    icon: "mdi:spark-plug"
+    icon: "mdi:flash-alert-outline"
     unit_of_measurement: "hrs"
     accuracy_decimals: 1
     update_interval: 60s
