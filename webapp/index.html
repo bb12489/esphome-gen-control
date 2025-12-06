@@ -945,7 +945,10 @@
             }
 
             if (hoursUntilOil !== null && hoursUntilOil < 10) {
-                addAlert('danger', '🛢️', `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`, 'oil_change');
+                const message = hoursUntilOil <= 0
+                    ? 'Oil change required!'
+                    : `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`;
+                addAlert('danger', '🛢️', message, 'oil_change');
             }
 
             if (batteryVoltage !== null && batteryVoltage < 11.8 && batteryVoltage > 1) {
