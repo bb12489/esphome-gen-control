@@ -870,11 +870,15 @@
                     fetchTextSensor('generator_status')
                 ]);
 
-                if (batteryVoltage === null || batteryHealth === null) {
+                // Check if we got valid response from device (genStatus should always exist)
+                if (genStatus === null || genRunning === null) {
+                    log('Update failed: No response from device');
                     setConnectionState(false, 'No data');
                     addAlert('danger', '⚠️', 'Lost connection to the device. Retrying...');
                     return false;
                 }
+
+                log('Update successful, processing data...');
 
                 // Update status badge
                 const statusBadge = document.getElementById('mainStatus');
@@ -891,12 +895,13 @@
                     statusBadge.innerHTML = '<span class="status-indicator"></span><span>Power OFF</span>';
                 }
 
-                // Update battery
-                document.getElementById('batteryVoltage').textContent = batteryVoltage.toFixed(2);
-                document.getElementById('batteryPercent').textContent = Math.round(batteryHealth) + '%';
-                
+                // Update battery (handle null values from disconnected sensors)
+                document.getElementById('batteryVoltage').textContent = batteryVoltage !== null ? batteryVoltage.toFixed(2) : '--';
+                document.getElementById('batteryPercent').textContent = batteryHealth !== null ? Math.round(batteryHealth) + '%' : '--';
+
                 const circumference = 502.65;
-                const offset = circumference - (batteryHealth / 100) * circumference;
+                const healthPercent = batteryHealth !== null ? batteryHealth : 0;
+                const offset = circumference - (healthPercent / 100) * circumference;
                 document.getElementById('batteryGauge').style.strokeDashoffset = offset;
 
                 // Update runtime
