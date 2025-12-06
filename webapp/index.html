@@ -859,6 +859,7 @@
                     totalHours,
                     sessionRuntime,
                     hoursUntilOil,
+                    oilChangeInterval,
                     genRunning,
                     genStatus
                 ] = await Promise.all([
@@ -867,6 +868,7 @@
                     fetchNumber('generator_hour_meter'),
                     fetchSensor('current_session_runtime'),
                     fetchSensor('hours_until_oil_change'),
+                    fetchNumber('oil_change_interval'),
                     fetchBinarySensor('generator_running'),
                     fetchTextSensor('generator_status')
                 ]);
@@ -928,7 +930,7 @@
                 document.getElementById('lastUpdate').textContent = now.toLocaleTimeString();
 
                 // Update alerts
-                updateAlerts(batteryHealth, hoursUntilOil, batteryVoltage);
+                updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, batteryVoltage);
                 return true;
             } catch (error) {
                 console.error('Update error:', error);
@@ -938,17 +940,21 @@
             }
         }
 
-        function updateAlerts(batteryHealth, hoursUntilOil, batteryVoltage) {
+        function updateAlerts(batteryHealth, hoursUntilOil, oilChangeInterval, batteryVoltage) {
             // Check each alert condition and add if not dismissed
             if (batteryHealth !== null && batteryHealth < 50) {
                 addAlert('warning', '⚠️', 'Battery health is low. Consider charging or replacing the battery.', 'battery_health');
             }
 
-            if (hoursUntilOil !== null && hoursUntilOil < 10) {
-                const message = hoursUntilOil <= 0
-                    ? 'Oil change required!'
-                    : `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`;
-                addAlert('danger', '🛢️', message, 'oil_change');
+            // Show oil change alert when remaining hours are <= 15% of the interval
+            if (hoursUntilOil !== null && oilChangeInterval !== null) {
+                const threshold = oilChangeInterval * 0.15;
+                if (hoursUntilOil <= threshold) {
+                    const message = hoursUntilOil <= 0
+                        ? 'Oil change required!'
+                        : `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`;
+                    addAlert('danger', '🛢️', message, 'oil_change');
+                }
             }
 
             if (batteryVoltage !== null && batteryVoltage < 11.8 && batteryVoltage > 1) {
