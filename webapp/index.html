@@ -633,29 +633,6 @@
                 </div>
             </div>
 
-            <!-- Generator Output -->
-            <div class="card">
-                <h2><span class="card-icon">⚡</span> Generator Output</h2>
-                <div class="info-grid">
-                    <div class="info-item">
-                        <div class="info-item-label">DC Voltage</div>
-                        <div class="info-item-value"><span id="dcVoltage">--</span> V</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">DC Current</div>
-                        <div class="info-item-value"><span id="dcCurrent">--</span> A</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">DC Power</div>
-                        <div class="info-item-value"><span id="dcPower">--</span> W</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">Status</div>
-                        <div class="info-item-value" style="font-size: 15px;" id="genStatus">Offline</div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Settings -->
             <div class="card">
                 <h2><span class="card-icon">⚙️</span> Settings</h2>
@@ -676,12 +653,6 @@
                         <div class="setting-label">Auto-Shutdown (hrs)</div>
                         <div class="setting-value">
                             <input type="number" class="input-number" id="autoShutdown" value="0" min="0" max="24" step="0.5">
-                        </div>
-                    </div>
-                    <div class="setting-item">
-                        <div class="setting-label">Cooldown (min)</div>
-                        <div class="setting-value">
-                            <input type="number" class="input-number" id="cooldown" value="3" min="0" max="15">
                         </div>
                     </div>
                 </div>
@@ -722,11 +693,27 @@
         let failureCount = 0;
         const baseInterval = 2000;
         const maxInterval = 15000;
+        const DEBUG = true; // Enable console logging
+
+        function log(message, ...args) {
+            if (DEBUG) {
+                console.log(`[Generator Dashboard] ${message}`, ...args);
+            }
+        }
+
+        function logError(message, ...args) {
+            console.error(`[Generator Dashboard ERROR] ${message}`, ...args);
+        }
+
+        log('Dashboard initialized');
+        log('Stored device IP:', deviceIP || 'none');
 
         // Show/hide config panel
         if (!deviceIP) {
+            log('No device IP configured, showing config panel');
             document.getElementById('configPanel').style.display = 'block';
         } else {
+            log('Device IP found, starting updates');
             document.getElementById('configPanel').style.display = 'none';
             document.getElementById('deviceIP').value = deviceIP;
             startUpdates();
@@ -738,22 +725,27 @@
 
         function saveConfig() {
             deviceIP = document.getElementById('deviceIP').value.trim();
+            log('Saving config with IP:', deviceIP);
             if (!deviceIP) {
+                logError('No IP address entered');
                 alert('Please enter a valid IP address');
                 return;
             }
             localStorage.setItem('generatorIP', deviceIP);
+            log('Config saved to localStorage');
             document.getElementById('configPanel').style.display = 'none';
             startUpdates();
         }
 
         function startUpdates() {
+            log('Starting updates, resetting failure count');
             failureCount = 0;
             clearTimeout(updateTimer);
             runUpdate(true);
         }
 
         function manualReconnect() {
+            log('Manual reconnect requested');
             addAlert('success', '↻', 'Reconnecting...');
             startUpdates();
         }
@@ -764,18 +756,19 @@
         }
 
         function setConnectionState(connected, message) {
+            log(`Connection state: ${connected ? 'CONNECTED' : 'DISCONNECTED'}, message: ${message}`);
             const connStatus = document.getElementById('connectionStatus');
             const latencyStatus = document.getElementById('latencyStatus');
 
             if (connected) {
                 connStatus.className = 'connection-status connected';
-                connStatus.textContent = '● Connected';
+                connStatus.textContent = '● Online';
                 latencyStatus.textContent = message;
                 latencyStatus.style.color = '#10b981';
                 document.getElementById('reconnectBtn').disabled = false;
             } else {
                 connStatus.className = 'connection-status disconnected';
-                connStatus.textContent = '● Disconnected';
+                connStatus.textContent = '● Offline';
                 latencyStatus.textContent = message;
                 latencyStatus.style.color = '#ef4444';
                 document.getElementById('reconnectBtn').disabled = false;
@@ -783,18 +776,24 @@
         }
 
         async function runUpdate(skipDelay = false) {
-            if (!deviceIP) return;
+            if (!deviceIP) {
+                logError('runUpdate called but no device IP configured');
+                return;
+            }
+            log(`Running update (skipDelay: ${skipDelay})`);
             const start = performance.now();
             const success = await updateDashboard();
             const latency = Math.round(performance.now() - start);
 
             if (success) {
+                log(`Update successful, latency: ${latency}ms`);
                 failureCount = 0;
                 setConnectionState(true, `${latency} ms`);
                 scheduleNextUpdate(skipDelay ? baseInterval : baseInterval);
             } else {
                 failureCount += 1;
                 const delay = Math.min(maxInterval, Math.round(baseInterval * Math.pow(1.6, failureCount)));
+                logError(`Update failed (failure ${failureCount}), retrying in ${delay}ms`);
                 setConnectionState(false, `Retry in ${(delay / 1000).toFixed(1)}s`);
                 const statusBadge = document.getElementById('mainStatus');
                 statusBadge.className = 'status-badge stopped';
@@ -804,11 +803,19 @@
         }
 
         async function fetchEntity(path) {
+            const url = `http://${deviceIP}/${path}`;
             try {
-                const response = await fetch(`http://${deviceIP}/${path}`);
+                log(`Fetching: ${url}`);
+                const response = await fetch(url);
+                if (!response.ok) {
+                    logError(`HTTP ${response.status} ${response.statusText} for ${path}`);
+                    return null;
+                }
                 const data = await response.json();
+                log(`Received data for ${path}:`, data);
                 return data;
             } catch (e) {
+                logError(`Fetch failed for ${path}:`, e.message);
                 return null;
             }
         }
@@ -842,11 +849,11 @@
 
         async function updateDashboard() {
             try {
+                log('Updating dashboard data');
                 // Fetch all data
                 const [
                     batteryVoltage,
                     batteryHealth,
-                    dcVoltage,
                     totalHours,
                     sessionRuntime,
                     hoursUntilOil,
@@ -855,7 +862,6 @@
                 ] = await Promise.all([
                     fetchSensor('starter_battery_voltage'),
                     fetchSensor('starter_battery_health'),
-                    fetchSensor('generator_output_voltage'),
                     fetchNumber('generator_hour_meter'),
                     fetchSensor('current_session_runtime'),
                     fetchSensor('hours_until_maintenance'),
@@ -909,12 +915,6 @@
                 } else {
                     oilProgress.className = 'progress-fill';
                 }
-
-                // Update generator output
-                document.getElementById('dcVoltage').textContent = dcVoltage !== null ? dcVoltage.toFixed(1) : '--';
-                document.getElementById('dcCurrent').textContent = '--';
-                document.getElementById('dcPower').textContent = '--';
-                document.getElementById('genStatus').textContent = genStatus;
 
                 // Update timestamp
                 const now = new Date();
@@ -1044,20 +1044,21 @@
         }
 
         async function saveSettings() {
+            log('Saving settings');
             // Save each setting
             const settings = [
                 { name: 'start_retry_attempts', id: 'retryAttempts' },
                 { name: 'start_retry_delay', id: 'retryDelay' },
-                { name: 'auto_shutdown_timer', id: 'autoShutdown' },
-                { name: 'cooldown_period', id: 'cooldown' }
+                { name: 'auto_shutdown_timer', id: 'autoShutdown' }
             ];
 
             for (const setting of settings) {
                 const value = document.getElementById(setting.id).value;
                 try {
+                    log(`Saving ${setting.name} = ${value}`);
                     await fetch(`http://${deviceIP}/number/${setting.name}/set?value=${value}`, { method: 'POST' });
                 } catch (e) {
-                    console.error(`Failed to save ${setting.name}`);
+                    logError(`Failed to save ${setting.name}:`, e.message);
                 }
             }
             addAlert('success', '✓', 'Settings saved successfully');

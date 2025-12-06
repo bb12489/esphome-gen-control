@@ -11,6 +11,7 @@
 
 # Claude Code settings
 .claude/
+CLAUDE.md
 
 # Code review and correction documents
 Documentation/DEPLOYMENT-GUIDE.md
