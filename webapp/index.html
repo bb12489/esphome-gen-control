@@ -695,6 +695,7 @@
         const baseInterval = 2000;
         const maxInterval = 15000;
         const DEBUG = true; // Enable console logging
+        const dismissedAlerts = {}; // Track dismissed alerts for this session
 
         function log(message, ...args) {
             if (DEBUG) {
@@ -938,36 +939,49 @@
         }
 
         function updateAlerts(batteryHealth, hoursUntilOil, batteryVoltage) {
-            const container = document.getElementById('alertsContainer');
-            container.innerHTML = '';
-
+            // Check each alert condition and add if not dismissed
             if (batteryHealth !== null && batteryHealth < 50) {
-                addAlert('warning', '⚠️', 'Battery health is low. Consider charging or replacing the battery.');
+                addAlert('warning', '⚠️', 'Battery health is low. Consider charging or replacing the battery.', 'battery_health');
             }
 
             if (hoursUntilOil !== null && hoursUntilOil < 10) {
-                addAlert('danger', '🛢️', `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`);
+                addAlert('danger', '🛢️', `Oil change due soon! Only ${hoursUntilOil.toFixed(1)} hours remaining.`, 'oil_change');
             }
 
             if (batteryVoltage !== null && batteryVoltage < 11.8 && batteryVoltage > 1) {
-                addAlert('warning', '🔋', 'Battery voltage is low. Generator may have difficulty starting.');
+                addAlert('warning', '🔋', 'Battery voltage is low. Generator may have difficulty starting.', 'battery_voltage');
             }
         }
 
-        function addAlert(type, icon, message, timeout = 7000) {
+        function addAlert(type, icon, message, alertKey = null, timeout = 7000) {
+            // If this alert has a key and was dismissed, don't show it again
+            if (alertKey && dismissedAlerts[alertKey]) {
+                return;
+            }
+
             const container = document.getElementById('alertsContainer');
             const exists = Array.from(container.children).some(child => child.textContent.includes(message));
             if (exists) return;
+
             const alert = document.createElement('div');
             alert.className = `alert alert-${type}`;
             const close = document.createElement('span');
             close.className = 'alert-close';
             close.textContent = '×';
-            close.onclick = () => alert.remove();
+            close.onclick = () => {
+                // Mark as dismissed if it has a key
+                if (alertKey) {
+                    dismissedAlerts[alertKey] = true;
+                    log(`Alert dismissed: ${alertKey}`);
+                }
+                alert.remove();
+            };
             alert.innerHTML = `<span class="alert-icon">${icon}</span><span>${message}</span>`;
             alert.appendChild(close);
             container.appendChild(alert);
-            if (timeout && Number.isFinite(timeout)) {
+
+            // Only auto-timeout alerts without keys (non-persistent alerts)
+            if (!alertKey && timeout && Number.isFinite(timeout)) {
                 setTimeout(() => {
                     if (alert.parentElement) alert.remove();
                 }, timeout);
