@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Generator Control Dashboard</title>
+    <title>ESP Generator Control</title>
 
     <!-- PWA Meta Tags -->
-    <meta name="description" content="Predator 5000 Generator Control and Monitoring Dashboard">
+    <meta name="description" content="ESP Generator Control and Monitoring Dashboard">
     <meta name="theme-color" content="#60a5fa">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -244,7 +244,7 @@
             transition: all 0.2s ease;
             display: flex;
             align-items: center;
-            justify-center;
+            justify-content: center;
             gap: 8px;
             margin-bottom: 10px;
         }
@@ -533,7 +533,7 @@
 
         <!-- Header -->
         <div class="header">
-            <h1>⚡ Predator 5000 Generator</h1>
+            <h1><img src="icon-512.png" alt="Generator" style="width: 32px; height: 32px; vertical-align: middle;"> ESP Generator Control</h1>
             <div class="status-bar">
                 <div class="status-badge stopped" id="mainStatus">
                     <span class="status-indicator"></span>
@@ -567,9 +567,6 @@
                 </button>
                 <button class="button button-danger" id="btnStop" onclick="stopGenerator()">
                     ⏹️ Stop Generator
-                </button>
-                <button class="button button-warning" id="btnEmergencyStop" onclick="emergencyStop()">
-                    🚨 Emergency Stop
                 </button>
                 <button class="button button-secondary" id="btnToggleEco" onclick="toggleEco()">
                     🍃 Toggle Eco Mode
@@ -622,14 +619,13 @@
                         <span class="metric-unit">hrs</span>
                     </div>
                 </div>
-                <div class="metric">
-                    <div class="metric-label">Hours Until Oil Change</div>
-                    <div class="metric-value" style="font-size: 22px;">
-                        <span id="hoursUntilOil">--</span>
-                        <span class="metric-unit">hrs</span>
-                    </div>
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="oilProgress" style="width: 0%"></div>
+                <div style="margin-top: 20px;">
+                    <div class="metric-label">Set Hour Meter</div>
+                    <div style="display: flex; gap: 10px; margin-top: 8px;">
+                        <input type="number" class="input-number" id="hourMeter" value="0" min="0" step="0.1" style="width: 100px;">
+                        <button class="button button-secondary" onclick="setHours()" style="width: auto; padding: 8px 16px; margin: 0;">
+                            Set
+                        </button>
                     </div>
                 </div>
             </div>
@@ -665,45 +661,72 @@
             <!-- Maintenance -->
             <div class="card">
                 <h2><span class="card-icon">🔧</span> Maintenance</h2>
-                <div class="info-grid">
-                    <div class="info-item">
-                        <div class="info-item-label">Oil Change</div>
-                        <div class="info-item-value"><span id="nextOilChange">--</span> hrs</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">Air Filter</div>
-                        <div class="info-item-value"><span id="nextAirFilter">--</span> hrs</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">Spark Plug</div>
-                        <div class="info-item-value"><span id="nextSparkPlug">--</span> hrs</div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-item-label">Carburetor</div>
-                        <div class="info-item-value"><span id="nextCarburetor">--</span> hrs</div>
-                    </div>
-                </div>
-                <div style="margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                    <button class="button button-secondary" onclick="resetOil()">
-                        ♻️ Oil Change
-                    </button>
-                    <button class="button button-secondary" onclick="resetAirFilter()">
-                        🌬️ Air Filter
-                    </button>
-                    <button class="button button-secondary" onclick="resetSparkPlug()">
-                        ⚡ Spark Plug
-                    </button>
-                    <button class="button button-secondary" onclick="resetCarburetor()">
-                        🔧 Carburetor
-                    </button>
-                </div>
-                <div style="margin-top: 20px;">
-                    <div class="metric-label">Set Hour Meter</div>
-                    <div style="display: flex; gap: 10px; margin-top: 8px;">
-                        <input type="number" class="input-number" id="hourMeter" value="0" min="0" step="0.1" style="width: 100px;">
-                        <button class="button button-secondary" onclick="setHours()" style="width: auto; padding: 8px 16px; margin: 0;">
-                            Set
+
+                <!-- Oil Change -->
+                <div class="metric">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="metric-label">Oil Change</div>
+                        <button class="pill-button" onclick="resetOil()" style="padding: 6px 12px; font-size: 11px;">
+                            ♻️ Reset
                         </button>
+                    </div>
+                    <div class="metric-value" style="font-size: 22px;">
+                        <span id="hoursUntilOil">--</span>
+                        <span class="metric-unit">hrs</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="oilProgress" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Air Filter -->
+                <div class="metric">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="metric-label">Air Filter Cleaning</div>
+                        <button class="pill-button" onclick="resetAirFilter()" style="padding: 6px 12px; font-size: 11px;">
+                            🌬️ Reset
+                        </button>
+                    </div>
+                    <div class="metric-value" style="font-size: 22px;">
+                        <span id="hoursUntilAirFilter">--</span>
+                        <span class="metric-unit">hrs</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="airFilterProgress" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Spark Plug -->
+                <div class="metric">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="metric-label">Spark Plug Replacement</div>
+                        <button class="pill-button" onclick="resetSparkPlug()" style="padding: 6px 12px; font-size: 11px;">
+                            ⚡ Reset
+                        </button>
+                    </div>
+                    <div class="metric-value" style="font-size: 22px;">
+                        <span id="hoursUntilSparkPlug">--</span>
+                        <span class="metric-unit">hrs</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="sparkPlugProgress" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Carburetor -->
+                <div class="metric">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="metric-label">Carburetor Cleaning</div>
+                        <button class="pill-button" onclick="resetCarburetor()" style="padding: 6px 12px; font-size: 11px;">
+                            🔧 Reset
+                        </button>
+                    </div>
+                    <div class="metric-value" style="font-size: 22px;">
+                        <span id="hoursUntilCarburetor">--</span>
+                        <span class="metric-unit">hrs</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="carburetorProgress" style="width: 0%"></div>
                     </div>
                 </div>
             </div>
@@ -813,7 +836,7 @@
                 log(`Update successful, latency: ${latency}ms`);
                 failureCount = 0;
                 setConnectionState(true, `${latency} ms`);
-                scheduleNextUpdate(skipDelay ? baseInterval : baseInterval);
+                scheduleNextUpdate(skipDelay ? 0 : baseInterval);
             } else {
                 failureCount += 1;
                 const delay = Math.min(maxInterval, Math.round(baseInterval * Math.pow(1.6, failureCount)));
@@ -826,11 +849,16 @@
             }
         }
 
-        async function fetchEntity(path) {
+        async function fetchEntity(path, timeout = 5000) {
             const url = `http://${deviceIP}/${path}`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeout);
+
             try {
                 log(`Fetching: ${url}`);
-                const response = await fetch(url);
+                const response = await fetch(url, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
                 if (!response.ok) {
                     logError(`HTTP ${response.status} ${response.statusText} for ${path}`);
                     return null;
@@ -839,7 +867,12 @@
                 log(`Received data for ${path}:`, data);
                 return data;
             } catch (e) {
-                logError(`Fetch failed for ${path}:`, e.message);
+                clearTimeout(timeoutId);
+                if (e.name === 'AbortError') {
+                    logError(`Fetch timeout for ${path} after ${timeout}ms`);
+                } else {
+                    logError(`Fetch failed for ${path}:`, e.message);
+                }
                 return null;
             }
         }
@@ -889,7 +922,10 @@
                     sparkPlugInterval,
                     carburetorInterval,
                     genRunning,
-                    genStatus
+                    genStatus,
+                    retryAttempts,
+                    retryDelay,
+                    autoShutdown
                 ] = await Promise.all([
                     fetchSensor('starter_battery_voltage'),
                     fetchSensor('starter_battery_health'),
@@ -904,7 +940,10 @@
                     fetchNumber('spark_plug_interval'),
                     fetchNumber('carburetor_interval'),
                     fetchBinarySensor('generator_running'),
-                    fetchTextSensor('generator_status')
+                    fetchTextSensor('generator_status'),
+                    fetchNumber('start_retry_attempts'),
+                    fetchNumber('start_retry_delay'),
+                    fetchNumber('auto_shutdown_timer')
                 ]);
 
                 // Check if we got valid response from device (genStatus should always exist)
@@ -945,24 +984,40 @@
                 document.getElementById('totalHours').textContent = totalHours !== null ? totalHours.toFixed(1) : '--';
                 document.getElementById('sessionRuntime').textContent = sessionRuntime !== null ? sessionRuntime.toFixed(2) : '--';
                 document.getElementById('hoursUntilOil').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
+                document.getElementById('hoursUntilAirFilter').textContent = hoursUntilAirFilter !== null ? hoursUntilAirFilter.toFixed(1) : '--';
+                document.getElementById('hoursUntilSparkPlug').textContent = hoursUntilSparkPlug !== null ? hoursUntilSparkPlug.toFixed(1) : '--';
+                document.getElementById('hoursUntilCarburetor').textContent = hoursUntilCarburetor !== null ? hoursUntilCarburetor.toFixed(1) : '--';
 
-                // Update maintenance items
-                document.getElementById('nextOilChange').textContent = hoursUntilOil !== null ? hoursUntilOil.toFixed(1) : '--';
-                document.getElementById('nextAirFilter').textContent = hoursUntilAirFilter !== null ? hoursUntilAirFilter.toFixed(1) : '--';
-                document.getElementById('nextSparkPlug').textContent = hoursUntilSparkPlug !== null ? hoursUntilSparkPlug.toFixed(1) : '--';
-                document.getElementById('nextCarburetor').textContent = hoursUntilCarburetor !== null ? hoursUntilCarburetor.toFixed(1) : '--';
+                // Sync hour meter input with current value
+                document.getElementById('hourMeter').value = totalHours !== null ? totalHours.toFixed(1) : '0';
 
-                // Update oil progress
-                const oilProgress = document.getElementById('oilProgress');
-                const oilPercentage = hoursUntilOil !== null ? (hoursUntilOil / 100) * 100 : 0;
-                oilProgress.style.width = Math.min(100, oilPercentage) + '%';
-                if (oilPercentage < 20) {
-                    oilProgress.className = 'progress-fill danger';
-                } else if (oilPercentage < 50) {
-                    oilProgress.className = 'progress-fill warning';
-                } else {
-                    oilProgress.className = 'progress-fill';
+                // Sync settings inputs with current values
+                if (retryAttempts !== null) document.getElementById('retryAttempts').value = Math.round(retryAttempts);
+                if (retryDelay !== null) document.getElementById('retryDelay').value = Math.round(retryDelay);
+                if (autoShutdown !== null) document.getElementById('autoShutdown').value = autoShutdown.toFixed(1);
+
+                // Update progress bars
+                function updateProgressBar(elementId, hoursRemaining, interval) {
+                    const progressBar = document.getElementById(elementId);
+                    if (hoursRemaining !== null && interval !== null) {
+                        const percentage = (hoursRemaining / interval) * 100;
+                        progressBar.style.width = Math.min(100, Math.max(0, percentage)) + '%';
+                        if (percentage < 20) {
+                            progressBar.className = 'progress-fill danger';
+                        } else if (percentage < 50) {
+                            progressBar.className = 'progress-fill warning';
+                        } else {
+                            progressBar.className = 'progress-fill';
+                        }
+                    } else {
+                        progressBar.style.width = '0%';
+                    }
                 }
+
+                updateProgressBar('oilProgress', hoursUntilOil, oilChangeInterval);
+                updateProgressBar('airFilterProgress', hoursUntilAirFilter, airFilterInterval);
+                updateProgressBar('sparkPlugProgress', hoursUntilSparkPlug, sparkPlugInterval);
+                updateProgressBar('carburetorProgress', hoursUntilCarburetor, carburetorInterval);
 
                 // Update timestamp
                 const now = new Date();
@@ -1034,6 +1089,18 @@
             }
         }
 
+        /**
+         * Display an alert notification to the user
+         * @param {string} type - Alert type: 'success', 'warning', 'danger'
+         * @param {string} icon - Emoji icon to display
+         * @param {string} message - Alert message text
+         * @param {string|null} alertKey - Unique key for persistent alerts. Keyed alerts:
+         *                                 - Remain visible until manually dismissed
+         *                                 - Won't reappear after dismissal (session-only)
+         *                                 - Won't auto-timeout regardless of timeout parameter
+         * @param {number} timeout - Auto-dismiss timeout in milliseconds (default 7000)
+         *                          Only applies to alerts without alertKey
+         */
         function addAlert(type, icon, message, alertKey = null, timeout = 7000) {
             // If this alert has a key and was dismissed, don't show it again
             if (alertKey && dismissedAlerts[alertKey]) {
@@ -1041,7 +1108,11 @@
             }
 
             const container = document.getElementById('alertsContainer');
-            const exists = Array.from(container.children).some(child => child.textContent.includes(message));
+            // Check for exact duplicate by alert key or exact message match
+            const exists = Array.from(container.children).some(child => {
+                const childMessage = child.querySelector('span:not(.alert-icon):not(.alert-close)');
+                return childMessage && childMessage.textContent === message;
+            });
             if (exists) return;
 
             const alert = document.createElement('div');
@@ -1092,10 +1163,14 @@
 
         async function callButton(button) {
             try {
-                await fetch(`http://${deviceIP}/button/${button}/press`, { method: 'POST' });
+                const response = await fetch(`http://${deviceIP}/button/${button}/press`, { method: 'POST' });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
                 addAlert('success', '✓', 'Command sent successfully');
                 setTimeout(() => updateDashboard(), 500);
             } catch (e) {
+                logError(`Button command failed for ${button}:`, e.message);
                 addAlert('danger', '✗', 'Failed to send command');
             }
         }
@@ -1112,17 +1187,19 @@
             }
         }
 
-        async function emergencyStop() {
-            if (confirm('EMERGENCY STOP - Are you sure?')) {
-                await callButton('emergency_stop');
-            }
-        }
-
         async function toggleEco() {
+            if (!confirm('Toggle eco throttle mode?')) {
+                return;
+            }
             try {
-                await fetch(`http://${deviceIP}/switch/eco_throttle/toggle`, { method: 'POST' });
+                const response = await fetch(`http://${deviceIP}/switch/eco_throttle/toggle`, { method: 'POST' });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
                 addAlert('success', '✓', 'Eco mode toggled');
+                setTimeout(() => updateDashboard(), 500);
             } catch (e) {
+                logError('Failed to toggle eco mode:', e.message);
                 addAlert('danger', '✗', 'Failed to toggle eco mode');
             }
         }
@@ -1152,7 +1229,14 @@
         }
 
         async function setHours() {
-            const hours = document.getElementById('hourMeter').value;
+            const hours = parseFloat(document.getElementById('hourMeter').value);
+
+            // Validate input
+            if (!Number.isFinite(hours) || hours < 0) {
+                addAlert('danger', '✗', 'Please enter a valid positive number');
+                return;
+            }
+
             try {
                 await fetch(`http://${deviceIP}/number/generator_hour_meter/set?value=${hours}`, { method: 'POST' });
                 addAlert('success', '✓', 'Hour meter updated');
@@ -1164,23 +1248,51 @@
 
         async function saveSettings() {
             log('Saving settings');
-            // Save each setting
+            // Save each setting with validation
             const settings = [
-                { name: 'start_retry_attempts', id: 'retryAttempts' },
-                { name: 'start_retry_delay', id: 'retryDelay' },
-                { name: 'auto_shutdown_timer', id: 'autoShutdown' }
+                { name: 'start_retry_attempts', id: 'retryAttempts', min: 1, max: 5 },
+                { name: 'start_retry_delay', id: 'retryDelay', min: 10, max: 60 },
+                { name: 'auto_shutdown_timer', id: 'autoShutdown', min: 0, max: 24 }
             ];
 
+            let hasErrors = false;
+
             for (const setting of settings) {
-                const value = document.getElementById(setting.id).value;
+                const element = document.getElementById(setting.id);
+
+                // Check if element exists
+                if (!element) {
+                    logError(`Element not found: ${setting.id}`);
+                    hasErrors = true;
+                    continue;
+                }
+
+                const value = parseFloat(element.value);
+
+                // Validate value
+                if (!Number.isFinite(value) || value < setting.min || value > setting.max) {
+                    logError(`Invalid value for ${setting.name}: ${value} (must be between ${setting.min} and ${setting.max})`);
+                    addAlert('danger', '✗', `Invalid value for ${setting.name}. Must be between ${setting.min} and ${setting.max}.`);
+                    hasErrors = true;
+                    continue;
+                }
+
                 try {
                     log(`Saving ${setting.name} = ${value}`);
-                    await fetch(`http://${deviceIP}/number/${setting.name}/set?value=${value}`, { method: 'POST' });
+                    const response = await fetch(`http://${deviceIP}/number/${setting.name}/set?value=${value}`, { method: 'POST' });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
                 } catch (e) {
                     logError(`Failed to save ${setting.name}:`, e.message);
+                    addAlert('danger', '✗', `Failed to save ${setting.name}`);
+                    hasErrors = true;
                 }
             }
-            addAlert('success', '✓', 'Settings saved successfully');
+
+            if (!hasErrors) {
+                addAlert('success', '✓', 'Settings saved successfully');
+            }
         }
     </script>
 
@@ -1191,12 +1303,12 @@
             window.addEventListener('load', () => {
                 const secureContext = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
                 if (!secureContext) {
-                    addAlert('warning', 'ℹ️', 'Service worker requires HTTPS or localhost. Using plain HTTP will disable caching.', 8000);
+                    addAlert('warning', 'ℹ️', 'Service worker requires HTTPS or localhost. Using plain HTTP will disable caching.', null, 8000);
                     return;
                 }
                 navigator.serviceWorker.register('./sw.js')
                     .then(registration => {
-                        addAlert('success', '✓', 'Service worker registered for offline cache.', 4000);
+                        addAlert('success', '✓', 'Service worker registered for offline cache.', null, 4000);
 
                         // Check for updates
                         registration.addEventListener('updatefound', () => {
@@ -1204,7 +1316,7 @@
                             newWorker.addEventListener('statechange', () => {
                                 if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                                     // New version available
-                                    addAlert('warning', 'ℹ️', 'New version available. Click "Refresh Cache" to update.', 7000);
+                                    addAlert('warning', 'ℹ️', 'New version available. Click "Refresh Cache" to update.', null, 7000);
                                 }
                             });
                         });
