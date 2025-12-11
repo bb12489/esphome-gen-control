@@ -209,6 +209,10 @@ After configuration changes:
 - `Documentation/DEPLOYMENT-GUIDE.md`: Quick deployment steps
 - `CHANGELOG.md`: Project changelog
 
+### External References
+
+- **ESPHome Components Documentation**: https://esphome.io/components/ - Official ESPHome component reference for sensors, switches, scripts, and configuration best practices
+
 ## Version History Notes
 
 - **v0.1.0-alpha.3**: Last stable release before device discovery experiments

@@ -738,92 +738,90 @@ sensor:
     name: "Uptime"
     update_interval: 60s
   
-  # INA219 #1 - DC output monitoring (generator running detection)
-  # Connected to generator DC output receptacle on front panel
-  # Default address 0x40 - NO solder bridge needed
-  # This provides reliable running detection - voltage only present when generator actually running
-  - platform: ina219
+  # INA3221 R010 - 3-Channel power monitoring (replaces dual INA219 setup)
+  # Connected to: CH1=Generator DC output, CH2=Battery terminals
+  # Uses 0.01 ohm sense resistors for higher current capacity and lower voltage drop
+  # Default I2C address 0x40 - no address bridging required (eliminates A0 bridge complexity)
+  # Voltage-only monitoring via parallel connections to measurement points
+  - platform: ina3221
     address: 0x40
-    shunt_resistance: 0.1 ohm
-    current:
-      id: dc_current
-      internal: true  # Not exposed - only used internally
-    power:
-      id: dc_power
-      internal: true  # Not exposed - only used internally
-    bus_voltage:
-      name: "Generator Output Voltage"
-      id: dc_voltage
-      icon: "mdi:lightning-bolt"
-      unit_of_measurement: "V"
-      device_class: voltage
-      accuracy_decimals: 1
-      on_value:
-        then:
-          - if:
-              condition:
-                lambda: 'return x > 10.0;'
-              then:
-                - binary_sensor.template.publish:
-                    id: generator_running
-                    state: ON
-              else:
-                - binary_sensor.template.publish:
-                    id: generator_running
-                    state: OFF
-    shunt_voltage:
-      id: dc_shunt_voltage
-      internal: true  # Not exposed - only used internally
-    max_voltage: 16V
-    max_current: 10A
-    update_interval: 2s
-  
-  # INA219 #2 - Battery monitoring
-  # ⚠️ CRITICAL: Must solder-bridge A0 pads on module back to set address to 0x41
-  # Without A0 bridge, this sensor will conflict with INA219 #1 at address 0x40!
-  # Bridge = tiny solder blob connecting the two A0 pads on back of module
-  # See battery-monitoring-guide.md for step-by-step instructions with photos
-  - platform: ina219
-    address: 0x41
-    shunt_resistance: 0.1 ohm
-    current:
-      id: battery_current
-      internal: true  # Not exposed - only used internally
-      filters:
-        - multiply: -1  # Invert if needed for correct charge/discharge direction
-    power:
-      id: battery_power
-      internal: true  # Not exposed - only used internally
-    bus_voltage:
-      name: "Starter Battery Voltage"
-      id: battery_voltage
-      icon: "mdi:car-battery"
-      unit_of_measurement: "V"
-      device_class: voltage
-      accuracy_decimals: 2
-      on_value:
-        then:
-          - if:
-              condition:
-                lambda: 'return x < id(low_voltage_threshold).state && x > 1.0;'
-              then:
-                - binary_sensor.template.publish:
-                    id: low_battery_warning
-                    state: ON
-              else:
-                - if:
-                    condition:
-                      lambda: 'return x >= (id(low_voltage_threshold).state + 0.5);'
-                    then:
-                      - binary_sensor.template.publish:
-                          id: low_battery_warning
-                          state: OFF
-    shunt_voltage:
-      id: battery_shunt_voltage
-      internal: true  # Not exposed - only used internally
-    max_voltage: 16V
-    max_current: 5A
-    update_interval: 10s
+    channel_1:
+      # Channel 1 - Generator DC output monitoring (replaces INA219 #1)
+      # Connected to generator DC output receptacle on front panel
+      # Provides reliable running detection - voltage only present when generator actually running
+      shunt_resistance: 0.01 ohm  # R010 specification from documentation
+      current:
+        id: dc_current
+        internal: true  # Not exposed - only used internally
+      power:
+        id: dc_power
+        internal: true  # Not exposed - only used internally
+      bus_voltage:
+        name: "Generator Output Voltage"
+        id: dc_voltage
+        icon: "mdi:lightning-bolt"
+        unit_of_measurement: "V"
+        device_class: voltage
+        accuracy_decimals: 1
+        on_value:
+          then:
+            - if:
+                condition:
+                  lambda: 'return x > 10.0;'
+                then:
+                  - binary_sensor.template.publish:
+                      id: generator_running
+                      state: ON
+                else:
+                  - binary_sensor.template.publish:
+                      id: generator_running
+                      state: OFF
+      shunt_voltage:
+        id: dc_shunt_voltage
+        internal: true  # Not exposed - only used internally
+    channel_2:
+      # Channel 2 - Battery monitoring (replaces INA219 #2)
+      # Connected via parallel taps to battery terminals for voltage-only monitoring
+      # Eliminates need for A0 bridge soldering required by dual INA219 setup
+      shunt_resistance: 0.01 ohm  # R010 specification from documentation
+      current:
+        id: battery_current
+        internal: true  # Not exposed - only used internally
+        filters:
+          - multiply: -1  # Invert if needed for correct charge/discharge direction
+      power:
+        id: battery_power
+        internal: true  # Not exposed - only used internally
+      bus_voltage:
+        name: "Starter Battery Voltage"
+        id: battery_voltage
+        icon: "mdi:car-battery"
+        unit_of_measurement: "V"
+        device_class: voltage
+        accuracy_decimals: 2
+        on_value:
+          then:
+            - if:
+                condition:
+                  lambda: 'return x < id(low_voltage_threshold).state && x > 1.0;'
+                then:
+                  - binary_sensor.template.publish:
+                      id: low_battery_warning
+                      state: ON
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return x >= (id(low_voltage_threshold).state + 0.5);'
+                      then:
+                        - binary_sensor.template.publish:
+                            id: low_battery_warning
+                            state: OFF
+      shunt_voltage:
+        id: battery_shunt_voltage
+        internal: true  # Not exposed - only used internally
+    # Channel 3 - Available for future expansion
+    # Potential uses: Load monitoring, charging current, auxiliary equipment
+    update_interval: 2s  # Faster update for generator running detection
   
   # Current session runtime
   - platform: template
