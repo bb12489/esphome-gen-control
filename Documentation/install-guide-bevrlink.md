@@ -1,4 +1,8 @@
-# Predator 5000 Remote Start System - Complete Installation Guide
+# Predator 5000 Remote Start System - Bevrlink Board Installation Guide
+
+> **Hardware Platform**: This guide is for the **Bevrlink 4-Channel Relay Board** setup (off-the-shelf modules).
+> For the **Custom PCB** platform, see `install-guide-custom-pcb.md`.
+> For a platform comparison, see `hardware-selection-guide.md`.
 
 ## Table of Contents
 1. [Parts List](#parts-list)

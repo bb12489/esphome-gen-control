@@ -1,5 +1,8 @@
 # INA3221 Sensor Installation Guide
 
+> **Applies to**: Both Bevrlink Board and Custom PCB platforms
+> This sensor setup is identical for both hardware options.
+
 ## Overview
 
 This guide covers the INA3221 R010 3-channel power monitoring sensor installation. This single sensor replaces the previous dual INA219 setup and provides simplified wiring with no address conflicts.

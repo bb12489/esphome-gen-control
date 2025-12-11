@@ -1,6 +1,9 @@
 # External Control Integration Guide
 ## Victron CerboGX & Energy Management Systems
 
+> **Applies to**: Both Bevrlink Board and Custom PCB platforms
+> GPIO15 external control interface is identical for both hardware options.
+
 ---
 
 ## Overview

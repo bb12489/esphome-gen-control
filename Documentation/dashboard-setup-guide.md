@@ -1,12 +1,15 @@
 # Self-Contained Dashboard Setup Guide
 
+> **Applies to**: Both Bevrlink Board and Custom PCB platforms
+> The dashboard works identically with both hardware options (WiFi or Ethernet).
+
 ## Overview
 
 Your generator dashboard is **100% self-contained** and requires **no external servers**. Here's how it works:
 
-1. ESPHome runs on the Bevrlink board (provides API)
+1. ESPHome runs on your hardware (Bevrlink or Custom PCB) and provides the API
 2. HTML dashboard file saved on your device (phone/computer/tablet)
-3. Dashboard connects directly to ESPHome device via WiFi
+3. Dashboard connects directly to ESPHome device via WiFi or Ethernet
 
 **No internet required!** Works completely on your local network.
 

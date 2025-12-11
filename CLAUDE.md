@@ -4,10 +4,108 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ESPHome-based generator control system for a Predator 5000 portable generator using an ESP32-C6 with a Bevrlink 4-channel relay board. Provides automated start/stop sequences, battery monitoring, hour meter tracking, oil change reminders, and integration with Victron Energy systems via external control.
+ESPHome-based generator control system for a Predator 5000 portable generator using an ESP32-C6 microcontroller. Provides automated start/stop sequences, battery monitoring, hour meter tracking, oil change reminders, and integration with Victron Energy systems via external control.
 
-**Hardware Platform**: ESP32-C6-DevKitC-1 (using esp-idf framework)
+**Supported Hardware Platforms**: Bevrlink 4-channel relay board (off-the-shelf) OR custom PCB (cost-optimized)
 **Main Config**: `esphome/predator5000-esphome.yaml`
+
+## Hardware Platform Options
+
+This project supports **two hardware platforms** with identical firmware functionality:
+
+### Option 1: Bevrlink 4-Channel Relay Board (Recommended for beginners)
+
+**Overview**: Off-the-shelf development board solution
+- **Microcontroller**: ESP32-C6-DevKitC-1 module
+- **Relay Board**: Bevrlink 4-channel relay board (12V coils, SRD-12VDC-SLC)
+- **Sensor**: Separate INA3221 R010 module (I2C voltage/current monitor)
+- **Power Input**: 12V from generator battery only
+- **Network**: WiFi only
+- **GPIO Expansion**: Limited (uses DevKit pin headers)
+- **Cost**: ~$35-45 (relay board) + ~$18 (INA3221) = **~$53-63 total**
+- **Documentation**: See `Documentation/install-guide-bevrlink.md`
+
+**Best For**:
+- First-time builds and prototyping
+- Proven, readily available components
+- No PCB manufacturing wait time
+- Users who prefer off-the-shelf modules
+- Quick deployment
+
+**Advantages**:
+- No custom PCB design/manufacturing needed
+- Easy to source components
+- Well-documented and tested
+- Can use existing DevKit for other projects
+
+### Option 2: Custom PCB (Recommended for volume/advanced users)
+
+**Overview**: Integrated custom-designed PCB solution
+- **Microcontroller**: ESP32-C6-WROOM-1-N4 module (4MB flash, direct integration)
+- **Relays**: 4× SRD-05VDC-SL-C (5V coils, integrated on PCB)
+- **Sensor**: INA3221 R010 module (socket mount)
+- **Power Input Options** (modular, populate as needed):
+  - 12V battery (always supported)
+  - USB-C Power Delivery (+$1)
+  - Power over Ethernet with full Ethernet connectivity (+$9)
+- **Network**: WiFi and/or Ethernet (10/100 Mbps with W5500 controller)
+- **GPIO Expansion**: 2×10 header exposing 12-16 unused GPIOs
+- **Cost**:
+  - Base (battery only): **~$38** (qty 5) or **~$22** (qty 50)
+  - +USB-C PD: ~$39 (qty 5) or ~$23 (qty 50)
+  - +PoE+Ethernet: ~$47 (qty 5) or ~$31 (qty 50)
+  - Fully loaded: ~$48 (qty 5) or ~$32 (qty 50)
+- **Documentation**: See `Documentation/install-guide-custom-pcb.md`
+
+**Best For**:
+- Volume production (multiple units)
+- Cost optimization at scale
+- PoE/Ethernet requirements
+- Remote installations (single cable for power + network)
+- Custom installations with expansion needs
+
+**Advantages**:
+- Lower cost at volume ($22-32 vs $53-63 per unit)
+- Integrated design (smaller, more professional)
+- Multiple power input options
+- Ethernet connectivity option (more reliable than WiFi)
+- GPIO expansion headers for custom features
+- Optional USB-C PD for bench testing
+
+**Design Files**: See `(unpublished PCB design notes)` for complete PCB specifications
+
+### Hardware Comparison
+
+| Feature | Bevrlink Board | Custom PCB |
+|---------|---------------|------------|
+| **Ease of Assembly** | Easy (plug-and-play modules) | Moderate (some SMT pre-assembled, through-hole soldering required) |
+| **Cost (single unit)** | ~$53-63 | ~$38-48 |
+| **Cost (qty 50)** | ~$53-63 each | ~$22-32 each |
+| **Lead Time** | Immediate (off-the-shelf) | 1-2 weeks (PCB manufacturing) |
+| **Power Options** | Battery only | Battery, USB-C PD, or PoE |
+| **Network** | WiFi only | WiFi and/or Ethernet |
+| **Size** | Larger (separate modules) | Compact (integrated design) |
+| **GPIO Expansion** | Limited | 16 GPIOs on header |
+| **Replaceability** | Easy (modular) | Moderate (integrated) |
+| **Best Use Case** | Quick builds, prototyping | Volume production, PoE installations |
+
+### Choosing Your Platform
+
+**Choose Bevrlink if you**:
+- Need a single unit quickly
+- Prefer off-the-shelf, proven components
+- Want easy assembly with no PCB manufacturing
+- Don't need Ethernet connectivity
+- Are building your first generator control system
+
+**Choose Custom PCB if you**:
+- Need multiple units (cost savings at scale)
+- Require PoE + Ethernet (single-cable installation)
+- Want the most compact/professional solution
+- Need GPIO expansion for custom features
+- Are comfortable with PCB assembly or want to optimize costs
+
+**Note**: Both platforms use the **same ESPHome firmware** with only minor configuration differences (Ethernet section for custom PCB with PoE option).
 
 ## Development Commands
 
@@ -206,12 +304,20 @@ After configuration changes:
 
 ## Documentation Structure
 
-- `Documentation/predator5000-install-guide.md`: Hardware installation, wiring, first-time setup
+### Hardware-Specific Guides
+- `Documentation/hardware-selection-guide.md`: Comparison of Bevrlink vs Custom PCB platforms
+- `Documentation/install-guide-bevrlink.md`: Bevrlink board installation, wiring, first-time setup
+- `Documentation/install-guide-custom-pcb.md`: Custom PCB assembly, power options, installation
+
+### Shared Guides (Both Platforms)
 - `Documentation/battery-monitoring-guide.md`: INA3221 R010 installation and wiring guide
 - `Documentation/external-control-guide.md`: CerboGX integration, two-wire control wiring
 - `Documentation/dashboard-setup-guide.md`: Dashboard setup and usage (manual IP entry)
 - `Documentation/DEPLOYMENT-GUIDE.md`: Quick deployment steps
+
+### Project Documentation
 - `CHANGELOG.md`: Project changelog
+- `CLAUDE.md`: This file - development guidance and architecture overview
 
 ### External References
 
