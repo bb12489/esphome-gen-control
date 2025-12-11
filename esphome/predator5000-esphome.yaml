@@ -49,9 +49,9 @@ ota:
     password: !secret ota_password
 
 # Basic ESPHome web server (native UI)
+# Note: No version specified - ESPHome will use default for esp-idf
 web_server:
   port: 80
-  version: 2
 
 # HTTP request component for web calls with timeout
 http_request:
@@ -180,7 +180,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 99999
-    step: 0.1
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
@@ -209,7 +209,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 24
-    step: 0.5
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
@@ -240,7 +240,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 99999
-    step: 0.1
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
@@ -274,7 +274,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 99999
-    step: 0.1
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
@@ -308,7 +308,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 99999
-    step: 0.1
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
@@ -342,7 +342,7 @@ number:
     optimistic: true
     min_value: 0
     max_value: 99999
-    step: 0.1
+    step: 1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true

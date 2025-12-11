@@ -1,8 +1,10 @@
 // Service Worker for Generator Control Dashboard PWA
-const CACHE_NAME = 'generator-dashboard-v1';
+const CACHE_NAME = 'generator-dashboard-v2';
 const urlsToCache = [
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 // Install event - cache files
@@ -37,28 +39,51 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
-// Fetch event - serve from cache, fallback to network
+// Fetch event - network-first for HTML to ensure updates, cache-first for assets
 self.addEventListener('fetch', event => {
-  // Skip non-GET requests and external URLs
+  // Skip non-GET requests
   if (event.request.method !== 'GET') {
     return;
   }
 
-  // For local files (HTML, manifest), use cache-first strategy
-  if (event.request.url.includes('index.html') ||
-      event.request.url.includes('manifest.json')) {
+  // For index.html: Network-first strategy (always get fresh updates)
+  if (event.request.url.includes('index.html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          // Clone the response and update cache with fresh version
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then(cache => {
+            cache.put(event.request, responseClone);
+          });
+          return response;
+        })
+        .catch(() => {
+          // Fallback to cache when offline
+          return caches.match(event.request);
+        })
+    );
+  }
+  // For manifest and icons: Cache-first strategy (rarely change)
+  else if (event.request.url.includes('manifest.json') ||
+           event.request.url.includes('icon-')) {
     event.respondWith(
       caches.match(event.request)
         .then(response => {
           return response || fetch(event.request);
         })
     );
-  } else {
-    // For API calls to ESP32, always use network (network-first)
+  }
+  // For API calls to ESP32: Network-only (never cache API responses)
+  else {
     event.respondWith(
       fetch(event.request)
         .catch(() => {
-          return caches.match(event.request);
+          // No fallback for API calls - let the app handle errors
+          return new Response(
+            JSON.stringify({ error: 'Network unavailable' }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
         })
     );
   }
