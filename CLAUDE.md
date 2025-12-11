@@ -43,25 +43,28 @@ The generator uses a complex two-button-press start sequence requiring precise r
 2. **Power-on relays**: K2 (kill circuit, NC/inverted) turns ON to open NC contact, K3 (run circuit) turns ON
 3. **First button press**: Brief K1 pulse powers the generator control panel
 4. **Second button press**: K1 held for configurable duration (default 3s) engages starter motor
-5. **Verification**: DC output voltage sensor (INA219 #1) detects >10V when generator actually running
+5. **Verification**: DC output voltage sensor (INA3221 Channel 1) detects >10V when generator actually running
 6. **Retry logic**: Configurable attempts (default 2) with delays if start fails
 
-**Critical**: Start sequence uses `battery_voltage` sensor (INA219 #2) for pre-start checks, NOT `dc_voltage` (INA219 #1 shows 0V when generator off).
+**Critical**: Start sequence uses `battery_voltage` sensor (INA3221 Channel 2) for pre-start checks, NOT `dc_voltage` (Channel 1 shows 0V when generator off).
 
-### Sensor Architecture: Dual INA219 Configuration
+### Sensor Architecture: INA3221 R010 Configuration
 
-**INA219 #1** (address 0x40, default/no bridge):
-- Monitors generator DC output receptacle (front panel)
-- Provides running detection (voltage only present when engine running)
-- **Exposed sensor**: "Generator Output Voltage" (`dc_voltage`)
-- **Internal only**: current, power, shunt voltage (not shown in UI)
+**Single INA3221 Module** (address 0x40, no bridging required):
+- **Channel 1**: Generator DC output monitoring (front panel receptacle)
+  - Provides running detection (voltage only present when engine running)
+  - **Exposed sensor**: "Generator Output Voltage" (`dc_voltage`)
+  - **Internal only**: current, power, shunt voltage (not shown in UI)
 
-**INA219 #2** (address 0x41, **REQUIRES A0 solder bridge**):
-- Monitors 12V starter battery for health/charge state
-- Pre-start voltage validation
-- **Exposed sensors**: "Starter Battery Voltage" (`battery_voltage`), "Starter Battery Health" (calculated %)
-- **Internal only**: current, power, shunt voltage (not shown in UI)
-- **CRITICAL**: Without A0 bridge, both sensors conflict at 0x40
+- **Channel 2**: Battery health monitoring (12V starter battery)
+  - Pre-start voltage validation and health tracking
+  - **Exposed sensors**: "Starter Battery Voltage" (`battery_voltage`), "Starter Battery Health" (calculated %)
+  - **Internal only**: current, power, shunt voltage (not shown in UI)
+
+- **Channel 3**: Available for future expansion
+  - Ready for load monitoring, charging current, or additional equipment monitoring
+
+**Advantages**: Single I2C device, no address conflicts, 0.01Ω shunt resistors for higher current capacity and lower voltage drop
 
 ### Relay Wiring (Bevrlink 4-Channel Board)
 
@@ -109,8 +112,8 @@ The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` 
 ## Critical Implementation Details
 
 ### Battery vs Generator Output Sensors
-- `battery_voltage` (INA219 #2, "Starter Battery Voltage"): Always reflects battery state, use for pre-start checks
-- `dc_voltage` (INA219 #1, "Generator Output Voltage"): Only shows voltage when generator running, use for running detection
+- `battery_voltage` (INA3221 Channel 2, "Starter Battery Voltage"): Always reflects battery state, use for pre-start checks
+- `dc_voltage` (INA3221 Channel 1, "Generator Output Voltage"): Only shows voltage when generator running, use for running detection
 
 **Wrong**: `id(dc_voltage).state < id(low_voltage_threshold).state` (always 0V when off)
 **Correct**: `id(battery_voltage).state < id(low_voltage_threshold).state`
@@ -172,8 +175,8 @@ The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` 
 ### I2C Configuration
 - **SDA**: GPIO6
 - **SCL**: GPIO7
-- **scan: true** enables I2C device detection at boot (check logs for 0x40, 0x41)
-- Both INA219 modules share same I2C bus with different addresses
+- **scan: true** enables I2C device detection at boot (check logs for 0x40)
+- Single INA3221 module at default address 0x40 (no address conflicts)
 
 ### ESP32-C6 Compatibility
 - Uses `esp-idf` framework (not Arduino)
@@ -184,15 +187,16 @@ The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` 
 ### Power Considerations
 - ESP32 powered by USB or 5V supply (not directly from 12V battery)
 - Relays energized from board's 5V → requires adequate power supply
-- INA219 modules use 3.3V from ESP32 VCC
-- Generator battery monitored via INA219 #2 VIN pins (high-side sensing)
+- INA3221 module uses 3.3V from ESP32 VCC
+- Generator and battery monitored via parallel voltage taps (high-side sensing)
 
 ## Testing Checklist
 
 After configuration changes:
 - [ ] Compile completes without errors or warnings
-- [ ] I2C scan shows both 0x40 and 0x41 at boot
+- [ ] I2C scan shows 0x40 at boot (INA3221)
 - [ ] Battery voltage matches multimeter reading
+- [ ] Generator output voltage shows 0V when off, >10V when running
 - [ ] Web server loads at `http://[IP]/`
 - [ ] Standalone PWA dashboard accessible and connects via manual IP entry (`webapp/index.html`)
 - [ ] Start sequence completes successfully
@@ -203,7 +207,7 @@ After configuration changes:
 ## Documentation Structure
 
 - `Documentation/predator5000-install-guide.md`: Hardware installation, wiring, first-time setup
-- `Documentation/battery-monitoring-guide.md`: INA219 #2 setup, A0 bridge instructions
+- `Documentation/battery-monitoring-guide.md`: INA3221 R010 installation and wiring guide
 - `Documentation/external-control-guide.md`: CerboGX integration, two-wire control wiring
 - `Documentation/dashboard-setup-guide.md`: Dashboard setup and usage (manual IP entry)
 - `Documentation/DEPLOYMENT-GUIDE.md`: Quick deployment steps
