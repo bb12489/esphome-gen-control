@@ -577,3 +577,20 @@ Solutions:
 ---
 
 **Your generator is now a smart, grid-connected power system!** 🎉
+
+## Battery Charge Run (starter battery)
+
+An optional automatic run that charges the generator's own starter battery (INA3221 channel 2). It uses the same automatic-start entry points as the contact, with source "Battery charge".
+
+| Setting | Default | Range |
+|---|---|---|
+| **Battery Charge Run** (switch) | Off | persistent |
+| **Battery Charge Start Voltage** | 12.0 V | 11.0-12.6 V |
+| **Battery Charge Delay** | 10 min | 1-120 min |
+| **Battery Charge Run Time** | 30 min | 10-240 min |
+
+- The voltage must stay below the start voltage for the delay **while the generator is confirmed stopped**; a crank sag never counts and resets the timer.
+- Startup delay and failed-start lockout hold the run back like any automatic start. Travel mode will block it once available.
+- Below about 10.5 V, or with an invalid reading (missing, NaN, below 1 V), no start is attempted ("battery too low to start" is logged). At most one run per 6 hours (not kept across reboots).
+- Stop arbitration: after the run time, if the Auto-Start Contact is confirmed closed the run is **handed over** (no stop; the contact stops it when it opens). Otherwise `auto_stop_request` is used, so Auto-Start Minimum Run and Cooldown apply (about 2 extra minutes by default). An opening contact does not cut a charge run short. A manual stop ends it.
+- **Battery Charge Status** and **Auto-Start Status** show the state in Live readings; settings are in the dashboard's **Battery charge run** panel.

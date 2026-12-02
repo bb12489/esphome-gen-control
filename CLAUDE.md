@@ -330,3 +330,7 @@ After configuration changes:
 
 - **v0.1.0-alpha.3**: Last stable release before device discovery experiments
 - Device discovery features (mDNS, NetBIOS, auto-detection) were tested in later commits but removed due to inconsistent cross-platform behavior
+
+## Battery Charge Run
+
+Script `battery_charge_tick` (1 s interval) starts a run via `auto_start_request("Battery charge")` when `battery_voltage` stays below "Battery Charge Start Voltage" for "Battery Charge Delay" while confirmed stopped. No start below 10.5 V or on invalid reading; one run per 6 h. At run end: contact confirmed closed hands over, else `auto_stop_request`. `auto_start_tick` skips contact stops while `charge_run_active`. Globals `charge_*`; `INTEGRATION(task2)` comments mark travel mode, activity log and run summary hooks.
