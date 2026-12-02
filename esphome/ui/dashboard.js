@@ -92,6 +92,7 @@ document.body.innerHTML = `
     </section>
     <div class="disclosures">
       <details><summary>Maintenance</summary><div id="maintenance"></div></details>
+      <details><summary>Schedules and quiet hours</summary><div id="schedule"></div></details>
       <details><summary>Controller settings</summary><div id="settings"></div></details>
     </div>
     </div>
@@ -303,10 +304,74 @@ function refreshRelay() {
   for (const row of rows.values()) row?.refresh?.();
 }
 
+// Schedules, exercise run and quiet hours: switches, selects, times and durations share one compact row.
+const SCHEDULE_NAME = /^(exercise (run|day|time|duration)|schedule [12] (enabled|days|repeat|start time|duration)|quiet hours( also block solar auto-start)?|quiet hours (start|end))$/i;
+function createScheduleRow(domain, name, path) {
+  const row = element('div');
+  const output = element('span', '—');
+  const feedback = element('div');
+  feedback.setAttribute('role', 'status');
+  const group = byId('schedule');
+  if (domain === 'switch') {
+    let on = null;
+    const button = element('button', 'Turn on');
+    button.disabled = true;
+    button.onclick = () => command(button, path + (on ? '/turn_off' : '/turn_on'), (on ? 'Turn off ' : 'Turn on ') + name, () => on !== null, feedback);
+    row.append(element('strong', name), output, button, feedback);
+    group.append(row);
+    return {output, update(entity) {
+      on = entity.state === 'ON' ? true : entity.state === 'OFF' ? false : null;
+      output.textContent = on === null ? '—' : on ? 'On' : 'Off';
+      button.textContent = on ? 'Turn off' : 'Turn on';
+      if (!pending.has(button)) button.disabled = !online || on === null;
+    }};
+  }
+  const input = element(domain === 'select' ? 'select' : 'input');
+  if (domain === 'time') { input.type = 'time'; input.required = true; }
+  if (domain === 'number') { input.type = 'number'; input.required = true; }
+  input.setAttribute('aria-label', name);
+  const save = element('button', 'Save');
+  save.setAttribute('aria-label', 'Save ' + name);
+  const form = element('form');
+  form.append(input, save);
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const query = domain === 'select' ? '/set?option=' + encodeURIComponent(input.value)
+      : '/set?value=' + encodeURIComponent(domain === 'time' ? input.value.slice(0, 5) + ':00' : input.value);
+    command(save, path + query, 'Set ' + name + ' to ' + input.value, undefined, feedback);
+  };
+  row.append(element('strong', name), output, form, feedback);
+  group.append(row);
+  let triedOptions = false;
+  const api = {output, update(entity) {
+    if (domain === 'number' && entity.min_value != null) {
+      input.min = entity.min_value; input.max = entity.max_value; input.step = entity.step ?? 'any';
+    }
+    // Select options only come with the full entity description; fetch it once.
+    const options = entity.option ?? entity.options;
+    if (domain === 'select' && Array.isArray(options)) {
+      if (input.options.length !== options.length) input.replaceChildren(...options.map(option => new Option(option, option)));
+    } else if (domain === 'select' && !triedOptions) {
+      triedOptions = true;
+      fetch(path + '?detail=all', {cache: 'no-store', redirect: 'error'}).then(r => r.json())
+        .then(details => { if (row.isConnected) api.update({...details, state: output.textContent}); }).catch(() => {});
+    }
+    const value = String(entity.state ?? entity.value ?? '');
+    const shown = domain === 'time' ? value.slice(0, 5) : value;
+    output.textContent = shown || '—';
+    if (document.activeElement !== input && shown) input.value = shown;
+  }};
+  return api;
+}
+
 function createRow(entity, domain, name, path) {
   if ((domain === 'select' && /^relay profile$/i.test(name)) ||
       (domain === 'number' && /^(relay pulse duration|key switch (crank|preheat) time)$/i.test(name))) {
     return createRelayRow(domain, name, path);
+  }
+  if (SCHEDULE_NAME.test(name) && ['switch', 'select', 'time', 'number'].includes(domain)) {
+    return createScheduleRow(domain, name, path);
   }
   const maintenance = /oil|filter|plug|carburetor|hour meter/i.test(name);
   const row = document.createElement('div');
@@ -428,7 +493,7 @@ function disconnect() {
     if (notice.parentElement !== byId('feedback')) notices.delete(path);
   }
   rows.clear();
-  for (const id of ['operation', 'maintenance', 'settings', 'readings', 'relay']) byId(id).replaceChildren();
+  for (const id of ['operation', 'maintenance', 'settings', 'schedule', 'readings', 'relay']) byId(id).replaceChildren();
   byId('relay-availability').textContent = 'Waiting for relay settings.';
   byId('connection').textContent = 'Reconnecting…';
   byId('connection').dataset.online = 'false';
