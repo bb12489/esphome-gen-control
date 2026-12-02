@@ -90,6 +90,22 @@ Default pin map (Bevrlink):
 
   ![Relay setup panel](Documentation/images/relay-setup-light.png)
 
+- **Run detection.** Every start and stop is confirmed against a "generator running" signal. Choose where it comes from with **Run Detection Source** under **Relay setup**:
+  - **Local sensor** (default): a sensor wired to the controller.
+  - **Home Assistant (numeric):** any Home Assistant entity, from any inverter (Victron, Sol-Ark, EG4 and others), a CT clamp or a smart plug. The generator counts as running above **Remote Run Threshold**, for example 90 for AC input volts. AC input voltage or frequency works best; watts read 0 with no load.
+  - **Home Assistant (on/off):** any Home Assistant binary sensor, including a template sensor you build from an inverter's text status.
+  - **Cerbo GX (MQTT):** reads the Victron inverter's AC input voltage straight from the Cerbo. It needs the Cerbo package.
+
+  How it behaves:
+  - **Confirmation:** remote sources confirm more slowly, so starts and stops wait up to **Run Confirmation Timeout** (default 90 s).
+  - **Lost data:** if the data goes stale, for example Home Assistant disconnects, the state becomes unknown. New starts are blocked, but a running generator is never stopped because of it.
+  - **Push-button profile:** it needs the local sensor.
+  - **Status:** **Run Detection Status** shows the active source, its value and running or stopped.
+
+  Choose the Home Assistant entity in the YAML before flashing; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source).
+
+  ![Run detection status and source setting](Documentation/images/run-detection-dark.png)
+
 - **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. Pick a generator to see each relay connection. Use **Propose a wiring profile** to send a new model as a GitHub issue. Most models besides the Predator 5000 are documented but untested on hardware.
 - **Home Assistant.** Add the device through the ESPHome integration with your API key. Every sensor, switch and setting appears automatically.
 
@@ -97,7 +113,7 @@ Default pin map (Bevrlink):
 
 | Guide | Covers |
 |---|---|
-| [Dashboard setup](Documentation/dashboard-setup-guide.md) | Access, relay profiles, travel mode, activity log, schedules, battery charge run |
+| [Dashboard setup](Documentation/dashboard-setup-guide.md) | Access, relay profiles, run detection source, travel mode, activity log, schedules, battery charge run |
 | [External control](Documentation/external-control-guide.md) | Contact wiring, Cerbo GX (wired and WiFi), timing, how several automatic sources share a run |
 | [Generator profile review](Documentation/generator-profile-review.md) | Researched models and their relay mappings |
 
