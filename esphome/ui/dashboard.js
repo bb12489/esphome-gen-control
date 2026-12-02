@@ -71,6 +71,8 @@ document.body.innerHTML = `
         <div>
           <h2 id="generator-heading" class="section-title">Generator status</h2>
           <p id="status" aria-live="polite">Waiting for controller</p>
+          <p id="run-summary" aria-live="polite" hidden></p>
+          <p class="hero-meta"><span id="armed" class="chip" role="status" hidden></span></p>
         </div>
       </div>
       <div class="controls">
@@ -91,6 +93,11 @@ document.body.innerHTML = `
       <p id="relay-disconnect" class="notice" role="status" hidden></p>
     </section>
     <div class="disclosures">
+      <details id="activity-panel"><summary>Activity<span id="activity-latest" class="summary-note"></span></summary><div>
+        <ol id="activity-list" class="activity"></ol>
+        <p class="empty" id="activity-empty">No activity reported yet.</p>
+        <p class="activity-note">Last 20 events, kept in the controller's memory. The list clears when the controller restarts. Times are relative to now, not clock time.</p>
+      </div></details>
       <details><summary>Maintenance</summary><div id="maintenance"></div></details>
       <details><summary>Controller settings</summary><div id="settings"></div></details>
     </div>
@@ -303,6 +310,83 @@ function refreshRelay() {
   for (const row of rows.values()) row?.refresh?.();
 }
 
+// Hero extras: auto-start armed chip, run summary, and the activity log. The controller sends the
+// activity log as four text sensors of "age|text" lines, newest first.
+const hero = {armed: null, reason: ''};
+const activity = {chunks: ['', '', '', ''], latest: ''};
+function renderArmed() {
+  const chip = byId('armed');
+  if (hero.armed === null && !hero.reason) {
+    chip.hidden = true;
+    return;
+  }
+  const on = hero.armed !== null ? hero.armed === 'ON' : hero.reason === 'Armed';
+  const reason = hero.reason && hero.reason !== 'Armed' ? hero.reason.toLowerCase() : '';
+  chip.hidden = false;
+  chip.dataset.tone = on ? 'ok' : 'warn';
+  chip.textContent = on ? 'Auto-start ARMED' : 'Auto-start off' + (reason ? ': ' + reason : '');
+}
+function relativeAge(code) {
+  const match = /^(\d+)([mhd])$/.exec(code);
+  if (!match) return 'just now';
+  return match[1] + (match[2] === 'm' ? ' min' : match[2] === 'h' ? ' h' : ' d') + ' ago';
+}
+function renderActivity() {
+  const items = [];
+  for (const line of activity.chunks.join('\n').split('\n')) {
+    const bar = line.indexOf('|');
+    if (bar < 1) continue;
+    const item = element('li');
+    const when = element('span', relativeAge(line.slice(0, bar)));
+    when.className = 'age';
+    item.append(when, element('span', line.slice(bar + 1)));
+    items.push(item);
+  }
+  byId('activity-list').replaceChildren(...items.slice(0, 20));
+  byId('activity-empty').hidden = items.length > 0;
+  byId('activity-latest').textContent = activity.latest && activity.latest !== 'No activity yet' ? activity.latest : '';
+}
+function clearHero() {
+  hero.armed = null;
+  hero.reason = '';
+  activity.chunks = ['', '', '', ''];
+  activity.latest = '';
+  renderArmed();
+  renderActivity();
+  const summary = byId('run-summary');
+  summary.hidden = true;
+  summary.textContent = '';
+}
+
+function createTravelRow(name, path) {
+  const row = element('div');
+  row.className = 'travel-control';
+  const toggle = element('button');
+  toggle.type = 'button';
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', 'false');
+  toggle.disabled = true;
+  const text = element('span');
+  text.className = 'travel-text';
+  const title = element('strong', 'Travel / storage mode');
+  const note = element('span', ' \u2014 blocks all automatic starts');
+  text.append(title, note);
+  const track = element('span');
+  track.className = 'switch-track';
+  track.setAttribute('aria-hidden', 'true');
+  toggle.append(text, track);
+  const output = element('span', '\u2014');
+  const hasState = () => ['ON', 'OFF'].includes(output.textContent);
+  toggle.onclick = () => {
+    const enable = toggle.getAttribute('aria-checked') !== 'true';
+    command(toggle, path + (enable ? '/turn_on' : '/turn_off'),
+      enable ? 'Turn on travel / storage mode' : 'Turn off travel / storage mode', hasState);
+  };
+  row.append(toggle);
+  byId('operation').append(row);
+  return {output, switchButton: toggle, toggle};
+}
+
 function createRow(entity, domain, name, path) {
   if ((domain === 'select' && /^relay profile$/i.test(name)) ||
       (domain === 'number' && /^(relay pulse duration|key switch (crank|preheat) time)$/i.test(name))) {
@@ -313,7 +397,8 @@ function createRow(entity, domain, name, path) {
   const output = element('span', '—');
   if (domain === 'button' || domain === 'switch') {
     // Direct relay controls bypass the generator sequence. Keep them out of the operator UI.
-    if (!/^(Start Generator|Stop Generator|Eco Throttle|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
+    if (!/^(Start Generator|Stop Generator|Eco Throttle|Travel Mode|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
+    if (domain === 'switch' && /^travel mode$/i.test(name)) return createTravelRow(name, path);
     const label = /^start generator$/i.test(name) ? 'Start generator' : /^stop generator$/i.test(name) ? 'Stop generator' : name;
     const button = element('button', domain === 'switch' ? 'Toggle' : label);
     if (domain === 'switch') button.setAttribute('aria-label', 'Toggle ' + name);
@@ -362,6 +447,23 @@ function createRow(entity, domain, name, path) {
     return {output, input};
   } else if (['binary_sensor', 'text_sensor', 'sensor'].includes(domain)) {
     if (domain === 'text_sensor' && name.toLowerCase() === 'generator status') return {output: byId('status')};
+    if (domain === 'text_sensor' && /^run summary$/i.test(name)) {
+      return {output: byId('run-summary'), apply: state => { byId('run-summary').hidden = !state; }};
+    }
+    if (domain === 'text_sensor' && /^auto-start armed reason$/i.test(name)) {
+      return {output: element('span'), apply: state => { hero.reason = state; renderArmed(); }};
+    }
+    if (domain === 'binary_sensor' && /^auto-start armed$/i.test(name)) {
+      return {output: element('span'), apply: state => { hero.armed = state === 'ON' || state === 'OFF' ? state : null; renderArmed(); }};
+    }
+    const log = domain === 'text_sensor' && /^activity (log ([1-4])|latest)$/i.exec(name);
+    if (log) {
+      return {output: element('span'), apply: state => {
+        if (log[2]) activity.chunks[Number(log[2]) - 1] = state;
+        else activity.latest = state;
+        renderActivity();
+      }};
+    }
     if (maintenance) {
       row.append(element('strong', name), output);
       byId('maintenance').append(row);
@@ -429,6 +531,7 @@ function disconnect() {
   }
   rows.clear();
   for (const id of ['operation', 'maintenance', 'settings', 'readings', 'relay']) byId(id).replaceChildren();
+  clearHero();
   byId('relay-availability').textContent = 'Waiting for relay settings.';
   byId('connection').textContent = 'Reconnecting…';
   byId('connection').dataset.online = 'false';
@@ -463,6 +566,11 @@ function updateState(event) {
     return;
   }
   if (!row || entity.state == null) return;
+  if (row.apply) {
+    row.output.textContent = String(entity.state);
+    row.apply(String(entity.state));
+    return;
+  }
   if (row.input && entity.value != null) row.input.placeholder = String(entity.value);
   if (row.reading) {
     showReading(row.output, row.reading, name, String(entity.state));
@@ -474,6 +582,7 @@ function updateState(event) {
       : /^(starting|startup delay|stopping)/i.test(entity.state) ? 'waiting'
       : /unavailable|not running/i.test(entity.state) ? 'alert' : '';
   }
+  if (row.toggle) row.toggle.setAttribute('aria-checked', String(entity.state === 'ON'));
   if (row.switchButton && !pending.has(row.switchButton)) {
     row.switchButton.disabled = entity.state !== 'ON' && entity.state !== 'OFF';
   }

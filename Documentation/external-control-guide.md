@@ -56,6 +56,15 @@ Many inverters have no minimum run of their own, so the controller filters the c
 - These delays apply only to stops requested by the contact. **Stop Generator** (dashboard or Home Assistant), the Auto-Shutdown Timer and safety stops stop immediately and are never delayed. After a manual stop with the contact still closed, the generator stays stopped until the contact is opened and closed again.
 - A generator started manually is only stopped by the contact if the contact had been closed for the steady time before it opened.
 
+**Travel / storage mode:**
+
+The **Travel Mode** switch (dashboard: “Travel / storage mode — blocks all automatic starts”, also in Home Assistant) blocks every automatic start, including this contact. Use it while the generator is stored or transported with the controller powered, or when the inverter must not start it.
+
+- Closing the contact while travel mode is on does nothing except one note in the activity log (“Auto-start blocked: travel mode”).
+- Manual starts (dashboard, Home Assistant) still work. A running generator is not stopped, and an open contact still stops a generator that the contact started.
+- Turning it on cancels a contact countdown that has not started the generator yet. Turning it off with the contact still closed restarts the steady time, then the generator starts through the normal checks (startup delay, fresh stopped feedback, failed-start lockout).
+- The switch is remembered across reboots (default off).
+
 **Simple and Elegant:**
 - Just 2 wires total
 - 1 GPIO pin needed
@@ -254,8 +263,11 @@ The system uses **intelligent priority handling:**
 
 **In ESPHome/Home Assistant:**
 - **Auto-Start Contact** shows the debounced relay state (Closed = run request, Open = no request)
-- **Auto-Start Status** shows what the timers are doing, e.g. `Idle`, `Contact closed, starting in 7 s`, `Running, minimum run 12 min left`, `Cooling down, stopping in 90 s`
-- Logs show `Automatic start requested by Auto-Start Contact` and `Automatic stop requested by ...`
+- **Auto-Start Status** shows what the timers are doing, e.g. `Idle`, `Contact closed, starting in 7 s`, `Contact closed, blocked by travel mode`, `Running, minimum run 12 min left`, `Cooling down, stopping in 90 s`
+- **Auto-Start Armed** is on only when an automatic start could happen now; **Auto-Start Armed Reason** says why not (`Startup delay`, `Travel mode`, `Lockout N min`, `Feedback lost`)
+- **Run Summary** shows the start source (`Started by external contact · running 38 min`) and the last run (`Stopped · last run 1.2 h (external contact)`)
+- **Activity Latest** and **Activity Log 1–4** keep the last 20 events (RAM only, cleared on reboot); the dashboard shows them in its Activity panel
+- Logs show `Automatic start requested by external contact` and `Automatic stop requested by ...`
 
 **Useful for:**
 - Debugging integration

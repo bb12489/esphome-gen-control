@@ -32,6 +32,22 @@ The [CerboGX input](external-control-guide.md) on GPIO15 receives an external re
 
 Under **Controller settings**, three numbers shape how the GPIO15 contact (for example an inverter relay) starts and stops the generator: **Auto-Start Contact Steady Time** (default 10 s, 0–120 s), **Auto-Start Minimum Run** (default 20 min, 0 = off) and **Auto-Start Cooldown** (default 2 min, 0 = off). **Live readings** shows **Auto-Start Contact** (Open or Closed) and **Auto-Start Status**, for example “Contact closed, starting in 7 s”, “Running, minimum run 12 min left” or “Cooling down, stopping in 90 s”. Manual **Stop generator**, the auto-shutdown timer and safety stops are never delayed. Details are in the [external control guide](external-control-guide.md#hardware-wiring).
 
+### Run summary and auto-start indicator
+
+Under the big status, the dashboard shows a **Run Summary** line and an auto-start chip.
+
+- **Run Summary** says who started the generator and how long it has run, for example “Started by external contact · running 38 min”, “Started manually · running 1.2 h” or “Found already running · running 12 min” (the controller did not start it, for example after a controller reboot). When stopped it shows “Stopped · last run 1.2 h (manual stop)”, with the reason (manual stop, auto-shutdown, external contact, start failed or stopped on its own). While stopping it shows “Stopping”. The run time is kept in controller memory and restarts from zero if the controller reboots while the generator runs.
+- **Dashboard and Home Assistant starts both show “manually”.** ESPHome does not tell the controller where a button press came from.
+- **Auto-start chip**: “Auto-start ARMED” means an automatic start could happen now. Otherwise it reads “Auto-start off: startup delay”, “…: travel mode”, “…: lockout 12 min” or “…: feedback lost”. These are the **Auto-Start Armed** and **Auto-Start Armed Reason** entities.
+
+### Travel / storage mode
+
+The **Travel / storage mode — blocks all automatic starts** switch sits next to the start and stop buttons (entity **Travel Mode**, off by default and remembered across reboots). While it is on, no automatic source can start the generator: today that is the auto-start contact, later battery charge, schedule and Cerbo. A held contact is noted in the activity log and ignored. It does not block **Start generator** on the dashboard or in Home Assistant, and it does not stop a generator that is already running (an open contact still stops a generator that the contact started). Turning it on drops any contact countdown. Turning it off with the contact still closed restarts the steady time, then the generator starts by the normal rules (startup delay, fresh stopped feedback, failed-start lockout). Switch it on before storing or transporting the generator with the controller powered.
+
+### Activity
+
+The collapsible **Activity** panel lists the last 20 events, newest first, with times such as “12 min ago”: start requested (with its source), start confirmed (with the attempt number), start failed and the lockout, stop requested (with its reason), stop confirmed, travel mode on or off, output feedback lost or restored, and low battery warnings. The log lives in the controller's memory and **clears when the controller restarts**. Times are relative to now, because the controller has no clock yet. In Home Assistant the same data is in **Activity Latest** and **Activity Log 1** to **4** (diagnostic entities, five lines each).
+
 ### Kohler 14RESA with RDC2
 
 This is an untested configuration example for the **Maintained two-wire** profile. Kohler documents a remote switch across terminals 3 and 4 on the **14RESA with the RDC2 controller**. In AUTO mode, closing and holding the circuit requests a start and continued operation, and opening it requests a stop. That is the contact behavior of this profile. [Kohler operation manual TP-6804, §2.4.3](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=24) · [§2.4.9](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=26)

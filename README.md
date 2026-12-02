@@ -8,7 +8,7 @@ ESPHome-based control system for a Predator 5000 portable generator using an ESP
 - **Battery Monitoring**: INA3221 measurements for generator output and starter battery health
 - **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
 - **External Control Integration**: CerboGX/Victron Energy integration via GPIO
-- **Web Dashboard**: Controller-hosted interface for local monitoring, control, and generator profile setup
+- **Web Dashboard**: Controller-hosted interface for monitoring, control, run summary, auto-start armed indicator, travel / storage mode, activity log, and generator profile setup
 
 ## Project Structure
 

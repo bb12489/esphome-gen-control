@@ -19,6 +19,15 @@ substitutions:
   auto_steady_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_steady_time).state) * 1000.0f)"
   auto_min_run_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_min_run).state) * 60000.0f)"
   auto_cooldown_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_cooldown).state) * 60000.0f)"
+  # Travel / storage mode (switch, restored on boot) blocks every automatic start.
+  travel_on: "(id(travel_mode).state)"
+  feedback_healthy: "(${output_feedback_fresh} && id(generator_running).has_state())"
+  lockout_active: "(id(failed_start_lockout_time) != 0 && millis() - id(failed_start_lockout_time) < id(failed_start_lockout_minutes).state * 60000)"
+  # Activity log: newest events first, shown in four text sensors of five events each.
+  event_max: "20"
+  # Absolute time stored with each event. Replace with the epoch of a time component once one is added, for example
+  # (id(sntp_time).now().is_valid() ? id(sntp_time).now().timestamp : 0u). 0 means the clock was unknown.
+  event_epoch_now: "0u"
 
 esphome:
   name: generator-controller
@@ -34,6 +43,9 @@ esphome:
           id(relay_pulse_duration).publish_state(std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u));
           id(keyswitch_crank_time).publish_state(std::clamp<uint32_t>(id(keyswitch_crank_ms), 1000u, 15000u) / 1000.0f);
           id(keyswitch_preheat_time).publish_state(std::min<uint32_t>(id(keyswitch_preheat_ms), 30000u) / 1000.0f);
+      - script.execute:
+          id: log_event
+          msg: "Controller started"
       # Startup delay to prevent accidental starts on power-up
       - logger.log: "System starting - applying startup delay"
       - delay: !lambda 'return id(startup_delay_seconds).state * 1000;'
@@ -114,6 +126,27 @@ interval:
   - interval: 1s
     then:
       - script.execute: auto_start_tick
+
+  # Logs lost and restored output feedback, and refreshes the relative times in the activity log.
+  - interval: 1s
+    then:
+      - lambda: |-
+          const bool ok = ${feedback_healthy};
+          if (ok && !id(feedback_ok)) {
+            id(feedback_ok) = true;
+            if (id(feedback_lost)) {
+              id(feedback_lost) = false;
+              id(log_event).execute(std::string("Feedback restored"));
+            }
+          } else if (!ok && id(feedback_ok)) {
+            id(feedback_ok) = false;
+            id(feedback_lost) = true;
+            id(log_event).execute(std::string("Feedback lost"));
+          }
+
+  - interval: 30s
+    then:
+      - script.execute: refresh_activity_log
 
   - interval: 5min
     then:
@@ -222,6 +255,62 @@ globals:
     type: uint32_t
     initial_value: '0'
 
+  # Who requested the stop that auto_start_tick will perform.
+  - id: auto_stop_source
+    type: std::string
+    initial_value: '"external contact"'
+
+  # Start source and run tracking (shown in Run Summary). Source phrases are lower case:
+  # "manual", "external contact", "detected", and later "battery charge", "schedule", "exercise run", "cerbo".
+  # next_start_source is set by auto_start_request just before it presses Start Generator.
+  - id: next_start_source
+    type: std::string
+    initial_value: '"manual"'
+
+  - id: start_source
+    type: std::string
+    initial_value: '"manual"'
+
+  # Reason passed to shutdown_generator; empty when the generator stops without a request.
+  - id: stop_reason
+    type: std::string
+    initial_value: '""'
+
+  - id: last_stop_reason
+    type: std::string
+    initial_value: '""'
+
+  - id: last_run_ms
+    type: uint32_t
+    initial_value: '0'
+
+  # Logs the travel-mode block once per contact closure.
+  - id: travel_block_logged
+    type: bool
+    initial_value: 'false'
+
+  - id: travel_logged
+    type: bool
+    initial_value: 'false'
+
+  - id: feedback_ok
+    type: bool
+    initial_value: 'false'
+
+  - id: feedback_lost
+    type: bool
+    initial_value: 'false'
+
+  # Activity log ring buffer (RAM only). Parallel vectors, oldest first, at most ${event_max} entries.
+  - id: event_msgs
+    type: std::vector<std::string>
+
+  - id: event_ms
+    type: std::vector<uint32_t>
+
+  - id: event_epoch
+    type: std::vector<uint32_t>
+
 # GPIO pin definitions for the Bevrlink 4-channel relay board
 switch:
   # GPIO levels below assume K1/K3/K4 active-high and K2 active-low.
@@ -305,6 +394,40 @@ switch:
             lambda: 'return id(relay_profile_index) == ${predator_profile};'
           then:
             - switch.turn_off: eco_throttle
+
+  # Travel / storage mode: blocks every automatic start (contact now; battery, schedule and Cerbo later).
+  # Manual starts still work and a running generator is not stopped. Restored on boot, default off.
+  - platform: template
+    name: "Travel Mode"
+    id: travel_mode
+    icon: "mdi:bag-suitcase"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      # Any contact countdown in progress is dropped: auto_start_tick will not confirm it while this is on.
+      - lambda: 'id(travel_block_logged) = false;'
+      # Restore on boot also runs these actions; log only real changes.
+      - if:
+          condition:
+            lambda: 'return !id(travel_logged);'
+          then:
+            - lambda: 'id(travel_logged) = true;'
+            - script.execute:
+                id: log_event
+                msg: "Travel mode on"
+    turn_off_action:
+      # A contact still closed restarts its steady time, then starts through the normal path.
+      - lambda: |-
+          id(travel_block_logged) = false;
+          if (${contact_closed} && !id(contact_confirmed)) id(contact_since_ms) = millis();
+      - if:
+          condition:
+            lambda: 'return id(travel_logged);'
+          then:
+            - lambda: 'id(travel_logged) = false;'
+            - script.execute:
+                id: log_event
+                msg: "Travel mode off"
 
 select:
   - platform: template
@@ -724,9 +847,17 @@ button:
             - lambda: |-
                 id(is_starting) = true;
                 id(start_attempt) = 0;
+                id(start_source) = id(next_start_source);
+                id(stop_reason) = "";
+            - script.execute:
+                id: log_event
+                msg: !lambda 'return "Start requested: " + id(start_source);'
             - script.execute: start_sequence
           else:
             - logger.log: "Start blocked - generator is busy, unconfirmed stopped, or locked out"
+            - script.execute:
+                id: log_event
+                msg: !lambda 'return "Start blocked: " + id(next_start_source);'
 
   # Stop generator
   - platform: template
@@ -734,7 +865,9 @@ button:
     id: stop_generator_button
     icon: "mdi:stop-circle"
     on_press:
-      - script.execute: shutdown_generator
+      - script.execute:
+          id: shutdown_generator
+          reason: "manual"
 
   # Reset oil change reminder
   - platform: template
@@ -927,11 +1060,27 @@ script:
             - lambda: |-
                 id(is_starting) = false;
                 id(failed_start_lockout_time) = 0;  // Clear lockout
+            - script.execute:
+                id: log_event
+                msg: !lambda 'return "Start confirmed (attempt " + std::to_string(id(start_attempt)) + ")";'
           else:
             - logger.log: "Start failed - generator running was not confirmed"
             - lambda: 'id(failed_start_lockout_time) = millis();'
+            - script.execute:
+                id: log_event
+                msg: !lambda |-
+                  const float lockout = id(failed_start_lockout_minutes).state;
+                  std::string text = "Start failed after " + std::to_string(id(start_attempt)) + " tries, ";
+                  if (lockout > 0.0f) {
+                    char minutes[24];
+                    snprintf(minutes, sizeof(minutes), "lockout %.0f min", lockout);
+                    return text + minutes;
+                  }
+                  return text + "no lockout";
             - script.execute: notify_start_failed
-            - script.execute: shutdown_generator
+            - script.execute:
+                id: shutdown_generator
+                reason: "start failed"
 
   # AUTOMATIC SOURCE ENTRY POINTS (contact, and later battery/schedule/Cerbo over WiFi)
   #   auto_start_request(source): cancels any pending automatic stop, then starts through
@@ -950,11 +1099,24 @@ script:
       - logger.log:
           format: "Automatic start requested by %s"
           args: ['source.c_str()']
+      # Travel / storage mode blocks every automatic source; manual starts never come through here.
       - if:
           condition:
-            lambda: 'return !(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting);'
+            lambda: 'return ${travel_on};'
           then:
-            - button.press: start_generator_button
+            - logger.log: "Automatic start blocked - travel mode is on"
+            - script.execute:
+                id: log_event
+                msg: !lambda 'return "Auto-start blocked: travel mode (" + source + ")";'
+          else:
+            - if:
+                condition:
+                  lambda: 'return !(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting);'
+                then:
+                  # start_generator_button copies this into start_source once its guards pass.
+                  - lambda: 'id(next_start_source) = source;'
+                  - button.press: start_generator_button
+                  - lambda: 'id(next_start_source) = "manual";'
 
   - id: auto_stop_request
     mode: single
@@ -971,6 +1133,7 @@ script:
             - lambda: |-
                 id(auto_stop_pending) = true;
                 id(auto_stop_request_ms) = millis();
+                id(auto_stop_source) = source;
 
   # Runs every second: contact steady times, then pending automatic stops.
   - id: auto_start_tick
@@ -983,10 +1146,24 @@ script:
               return ${contact_closed} && !id(contact_confirmed) && id(startup_delay_complete) &&
                      ${output_feedback_fresh} && millis() - id(contact_since_ms) >= ${auto_steady_ms};
           then:
-            - lambda: 'id(contact_confirmed) = true;'
-            - script.execute:
-                id: auto_start_request
-                source: "Auto-Start Contact"
+            - if:
+                condition:
+                  lambda: 'return ${travel_on};'
+                then:
+                  # Not confirmed while travel mode is on; turning it off restarts the steady time.
+                  - if:
+                      condition:
+                        lambda: 'return !id(travel_block_logged);'
+                      then:
+                        - lambda: 'id(travel_block_logged) = true;'
+                        - script.execute:
+                            id: log_event
+                            msg: "Auto-start blocked: travel mode"
+                else:
+                  - lambda: 'id(contact_confirmed) = true;'
+                  - script.execute:
+                      id: auto_start_request
+                      source: "external contact"
       # Open for the steady time after a confirmed closure: request a stop.
       - if:
           condition:
@@ -1001,7 +1178,7 @@ script:
                   - lambda: 'id(contact_confirmed) = false;'
             - script.execute:
                 id: auto_stop_request
-                source: "Auto-Start Contact"
+                source: "external contact"
       # Drop a pending stop if the generator was already stopped (manual stop, shutdown, failure).
       - if:
           condition:
@@ -1024,7 +1201,60 @@ script:
             - lambda: |-
                 id(auto_stop_pending) = false;
                 id(contact_confirmed) = false;
-            - button.press: stop_generator_button
+            - script.execute:
+                id: shutdown_generator
+                reason: !lambda 'return id(auto_stop_source);'
+
+  # Adds one event to the RAM-only activity log (newest last, at most ${event_max}). Messages are cut to
+  # 44 characters so each five-event text sensor stays under about 255 characters.
+  - id: log_event
+    mode: queued
+    max_runs: 8
+    parameters:
+      msg: string
+    then:
+      - lambda: |-
+          std::string text = msg;
+          if (text.size() > 44) text.resize(44);
+          id(event_msgs).push_back(text);
+          id(event_ms).push_back(millis());
+          id(event_epoch).push_back(${event_epoch_now});
+          while (id(event_msgs).size() > ${event_max}) {
+            id(event_msgs).erase(id(event_msgs).begin());
+            id(event_ms).erase(id(event_ms).begin());
+            id(event_epoch).erase(id(event_epoch).begin());
+          }
+      - script.execute: refresh_activity_log
+
+  # Rebuilds the Activity Log 1-4 sensors (newest first, five "age|text" lines each) and Activity Latest.
+  # Ages are relative to uptime ("now", "12m", "3h", "2d"); event_epoch keeps the absolute time once a clock exists.
+  - id: refresh_activity_log
+    mode: restart
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          auto age = [now](uint32_t at, bool words) -> std::string {
+            const uint32_t s = (now - at) / 1000;
+            if (s < 60) return words ? "just now" : "now";
+            if (s < 3600) return std::to_string(s / 60) + (words ? " min ago" : "m");
+            if (s < 86400) return std::to_string(s / 3600) + (words ? " h ago" : "h");
+            return std::to_string(s / 86400) + (words ? " d ago" : "d");
+          };
+          std::string chunks[4];
+          const size_t count = id(event_msgs).size();
+          for (size_t i = 0; i < count && i < 20; i++) {
+            const size_t idx = count - 1 - i;
+            std::string &chunk = chunks[i / 5];
+            if (!chunk.empty()) chunk += '\n';
+            chunk += age(id(event_ms)[idx], false) + '|' + id(event_msgs)[idx];
+          }
+          text_sensor::TextSensor *logs[4] = {id(activity_log_1), id(activity_log_2), id(activity_log_3), id(activity_log_4)};
+          for (int i = 0; i < 4; i++) {
+            if (!logs[i]->has_state() || logs[i]->state != chunks[i]) logs[i]->publish_state(chunks[i]);
+          }
+          const std::string latest = count == 0 ? "No activity yet"
+              : id(event_msgs)[count - 1] + " (" + age(id(event_ms)[count - 1], true) + ")";
+          if (!id(activity_latest).has_state() || id(activity_latest).state != latest) id(activity_latest).publish_state(latest);
 
   - id: notify_start_failed
     mode: restart
@@ -1038,13 +1268,22 @@ script:
           state: OFF
 
   # Shutdown generator (actual shutdown procedure)
+  # reason: "manual", "auto-shutdown", "start failed" or the automatic source (for example "external contact").
   - id: shutdown_generator
     mode: single
+    parameters:
+      reason: string
     then:
-      - logger.log: "Stopping generator"
+      - logger.log:
+          format: "Stopping generator (%s)"
+          args: ['reason.c_str()']
       - lambda: |-
           id(send_stop_pulse) = id(is_starting) || !${confirmed_stopped};
           id(is_starting) = false;
+          id(stop_reason) = reason;
+      - script.execute:
+          id: log_event
+          msg: !lambda 'return "Stop requested: " + reason;'
       - script.stop: start_sequence
       - script.stop: check_auto_shutdown
       - switch.turn_off: start_button
@@ -1102,6 +1341,13 @@ script:
             lambda: 'return !${confirmed_stopped};'
           then:
             - logger.log: "Stop requested - generator stopped was not confirmed"
+            - script.execute:
+                id: log_event
+                msg: "Stop not confirmed"
+          else:
+            - script.execute:
+                id: log_event
+                msg: "Stop confirmed"
 
   # Auto-shutdown monitoring script
   - id: check_auto_shutdown
@@ -1129,7 +1375,9 @@ script:
                 return std::max(0.0f, id(auto_shutdown_hours).state * 3600000.0f - elapsed_ms);
             - logger.log: "Auto-shutdown timer expired - stopping generator"
             - script.execute: notify_auto_shutdown
-            - script.execute: shutdown_generator
+            - script.execute:
+                id: shutdown_generator
+                reason: "auto-shutdown"
 
   - id: notify_auto_shutdown
     mode: restart
@@ -1190,6 +1438,7 @@ text_sensor:
       if (${contact_closed}) {
         if (id(contact_confirmed)) return {running ? "Contact closed, generator running" : "Idle"};
         if (!id(startup_delay_complete)) return {"Contact closed, waiting for startup delay"};
+        if (${travel_on}) return {"Contact closed, blocked by travel mode"};
         if (steady_left > 0) return {"Contact closed, starting in " + std::to_string((steady_left + 999) / 1000) + " s"};
         return {"Contact closed, starting"};
       }
@@ -1226,6 +1475,96 @@ text_sensor:
       } else {
         return {"Oil Ok"};
       }
+
+  # Who started the generator and for how long it has run (or how long the last run lasted).
+  - platform: template
+    name: "Run Summary"
+    id: run_summary
+    icon: "mdi:timer-play-outline"
+    update_interval: 1s
+    lambda: |-
+      static std::string last;
+      auto duration = [](uint32_t ms) -> std::string {
+        const uint32_t minutes = ms / 60000;
+        if (minutes < 1) return "<1 min";
+        if (minutes < 60) return std::to_string(minutes) + " min";
+        char hours[16];
+        snprintf(hours, sizeof(hours), "%.1f h", ms / 3600000.0f);
+        return hours;
+      };
+      const std::string &source = id(start_source);
+      const std::string who = source == "manual" ? "manually" : "by " + source;
+      const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+      std::string text;
+      if (id(shutdown_generator).is_running()) {
+        text = "Stopping";
+      } else if (id(is_starting)) {
+        text = "Starting " + who;
+      } else if (!${feedback_healthy}) {
+        text = "Output feedback unavailable";
+      } else if (running) {
+        const std::string run_time = duration(millis() - id(session_start_time));
+        text = (source == "detected" ? "Found already running" : "Started " + who) + " · running " + run_time;
+      } else {
+        text = "Stopped";
+        if (id(last_run_ms) > 0) {
+          const std::string &why = id(last_stop_reason);
+          text += " · last run " + duration(id(last_run_ms)) + " (" + (why == "manual" ? "manual stop" : why) + ")";
+        }
+      }
+      if (text == last) return {};
+      last = text;
+      return text;
+
+  # Why automatic starts are, or are not, possible right now ("Armed" or the blocking reason).
+  - platform: template
+    name: "Auto-Start Armed Reason"
+    id: auto_start_armed_reason
+    icon: "mdi:shield-check-outline"
+    update_interval: 1s
+    lambda: |-
+      static std::string last;
+      std::string text = "Armed";
+      if (!id(startup_delay_complete)) {
+        text = "Startup delay";
+      } else if (${travel_on}) {
+        text = "Travel mode";
+      } else if (${lockout_active}) {
+        const float left_ms = id(failed_start_lockout_minutes).state * 60000.0f - (millis() - id(failed_start_lockout_time));
+        text = "Lockout " + std::to_string(static_cast<int>((left_ms + 59999.0f) / 60000.0f)) + " min";
+      } else if (!${feedback_healthy}) {
+        text = "Feedback lost";
+      }
+      if (text == last) return {};
+      last = text;
+      return text;
+
+  # Activity log, newest first, five "age|text" lines per sensor (RAM only, cleared on reboot).
+  - platform: template
+    name: "Activity Latest"
+    id: activity_latest
+    icon: "mdi:history"
+    entity_category: diagnostic
+  - platform: template
+    name: "Activity Log 1"
+    id: activity_log_1
+    icon: "mdi:format-list-bulleted"
+    entity_category: diagnostic
+  - platform: template
+    name: "Activity Log 2"
+    id: activity_log_2
+    icon: "mdi:format-list-bulleted"
+    entity_category: diagnostic
+  - platform: template
+    name: "Activity Log 3"
+    id: activity_log_3
+    icon: "mdi:format-list-bulleted"
+    entity_category: diagnostic
+  - platform: template
+    name: "Activity Log 4"
+    id: activity_log_4
+    icon: "mdi:format-list-bulleted"
+    entity_category: diagnostic
 
 # WiFi signal sensor
 sensor:
@@ -1415,6 +1754,12 @@ binary_sensor:
             id(session_start_time) = millis();
             id(last_runtime_save) = id(session_start_time);
             id(last_running_state) = true;
+            id(stop_reason) = "";
+            // Running without a start request from this controller, for example found running after a reboot.
+            if (!id(is_starting)) {
+              id(start_source) = "detected";
+              id(log_event).execute(std::string("Generator found running"));
+            }
         # Start auto-shutdown monitoring
         - if:
             condition:
@@ -1433,6 +1778,12 @@ binary_sensor:
             condition:
               lambda: 'return id(last_running_state);'
             then:
+              - lambda: |-
+                  id(last_run_ms) = millis() - id(session_start_time);
+                  id(last_stop_reason) = id(stop_reason).empty() ? std::string("stopped on its own") : id(stop_reason);
+                  if (!id(shutdown_generator).is_running()) {
+                    id(log_event).execute(std::string("Stopped without a request"));
+                  }
               - script.execute: save_runtime
               - lambda: 'id(last_running_state) = false;'
 
@@ -1454,8 +1805,17 @@ binary_sensor:
   - platform: template
     name: "Low Battery Warning"
     id: low_battery_warning
+    trigger_on_initial_state: true
     icon: "mdi:battery-alert"
     device_class: problem
+    on_press:
+      then:
+        - script.execute:
+            id: log_event
+            msg: !lambda |-
+              char text[44];
+              snprintf(text, sizeof(text), "Low battery warning (%.1f V)", id(battery_voltage).state);
+              return std::string(text);
   
   # Start lockout active
   - platform: template
@@ -1474,6 +1834,13 @@ binary_sensor:
       id(failed_start_lockout_time) = 0;
       return false;
   
+  # On only when an automatic start could actually happen right now.
+  - platform: template
+    name: "Auto-Start Armed"
+    id: auto_start_armed
+    icon: "mdi:shield-check"
+    lambda: 'return id(startup_delay_complete) && !${travel_on} && !(${lockout_active}) && ${feedback_healthy};'
+
   # Shutdown warning (5 min before auto-shutdown)
   - platform: template
     name: "Shutdown Warning"
@@ -1511,7 +1878,10 @@ binary_sensor:
         - lambda: |-
             id(contact_since_ms) = millis();
             id(auto_stop_pending) = false;  // Re-closing cancels a pending stop
+            id(travel_block_logged) = false;
     on_release:
       then:
         - logger.log: "Auto-start contact opened"
-        - lambda: 'id(contact_since_ms) = millis();'
+        - lambda: |-
+            id(contact_since_ms) = millis();
+            id(travel_block_logged) = false;

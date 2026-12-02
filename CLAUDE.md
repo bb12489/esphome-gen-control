@@ -199,7 +199,16 @@ Profile and timing changes are rejected unless `relay_settings_idle` holds (fres
 - `auto_start_request(source)`: cancels a pending automatic stop, then presses `start_generator_button` (all start guards and the failed-start lockout apply). One attempt per request.
 - `auto_stop_request(source)`: sets `auto_stop_pending`; `auto_start_tick` performs the stop after `Auto-Start Minimum Run` (from confirmed running, `session_start_time`) plus `Auto-Start Cooldown`. Re-closing the contact or `auto_start_request` cancels it.
 - Manual Stop, auto-shutdown and safety stops call `shutdown_generator` directly and are never delayed. A manual stop clears the pending stop.
-- State: globals `contact_since_ms`, `contact_confirmed`, `auto_stop_pending`, `auto_stop_request_ms`; text sensor "Auto-Start Status"; numbers "Auto-Start Contact Steady Time" / "Auto-Start Minimum Run" / "Auto-Start Cooldown" (persisted).
+- State: globals `contact_since_ms`, `contact_confirmed`, `auto_stop_pending`, `auto_stop_request_ms`, `auto_stop_source`; text sensor "Auto-Start Status"; numbers "Auto-Start Contact Steady Time" / "Auto-Start Minimum Run" / "Auto-Start Cooldown" (persisted).
+- Source phrases are lower case (`"external contact"`; later `"battery charge"`, `"schedule"`, `"exercise run"`, `"cerbo"`). Pass the phrase as `source`; it ends up in the activity log and Run Summary.
+
+### Start Source, Travel Mode, Armed Indicator and Activity Log
+
+- **Start source**: `start_generator_button` copies global `next_start_source` into `start_source` when its guards pass. `auto_start_request` sets `next_start_source` just before pressing the button and resets it to `"manual"` right after, so everything else (dashboard, Home Assistant, `Press Start Button`, `Power Switch`) is `"manual"`. ESPHome gives a button press no origin, so the dashboard and Home Assistant cannot be told apart. A generator that reports running while `is_starting` is false (found running after a reboot, or started at the generator) gets `"detected"`.
+- **Stop reason**: `shutdown_generator` takes a `reason` parameter (`"manual"`, `"auto-shutdown"`, `"start failed"`, or the automatic source). `stop_reason` is kept until the run ends; `last_stop_reason` and `last_run_ms` feed "Run Summary" (text sensor, 1 s, only publishes on change).
+- **Travel Mode** (switch `travel_mode`, `RESTORE_DEFAULT_OFF`): `auto_start_request` refuses every automatic start, and `auto_start_tick` does not confirm a closed contact while it is on (so the contact path never reaches `auto_start_request`). Manual starts and a running generator are untouched; a pending automatic stop still happens. Turning it off with the contact closed and not yet confirmed restarts the contact steady time, then the normal path starts. Every new automatic source must go through `auto_start_request`.
+- **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`). Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min` or `Feedback lost`.
+- **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` holds 0 until a time component exists: change the `event_epoch_now` substitution to its timestamp. Call `log_event` for any new automatic source's events.
 
 ### Hour Meter & Maintenance Tracking
 
@@ -266,6 +275,7 @@ See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for cont
 ### External Control Modifications
 1. Adjust the hardware debounce in `filters` of `external_start_request`; adjust timing via the three Auto-Start numbers or `auto_start_tick`
 2. Modify startup_delay_complete check in `auto_start_tick` if boot behavior needs to change
+   (new automatic sources must call `auto_start_request`, which applies Travel Mode)
 3. **GPIO15** is hardcoded, changing requires wiring update
 4. Test with actual relay to verify bounce characteristics
 
