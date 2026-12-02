@@ -256,6 +256,7 @@ The system uses **intelligent priority handling:**
 - **Auto-Start Contact** shows the debounced relay state (Closed = run request, Open = no request)
 - **Auto-Start Status** shows what the timers are doing, e.g. `Idle`, `Contact closed, starting in 7 s`, `Running, minimum run 12 min left`, `Cooling down, stopping in 90 s`
 - Logs show `Automatic start requested by Auto-Start Contact` and `Automatic stop requested by ...`
+- **Battery Charge Status** and `Automatic start requested by Battery charge` log lines show battery charge runs (see Battery Charge Run below)
 
 **Useful for:**
 - Debugging integration
