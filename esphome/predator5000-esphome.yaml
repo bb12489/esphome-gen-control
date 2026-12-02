@@ -5,7 +5,6 @@ substitutions:
   momentary_profile: "2"
   keyswitch_profile: "3"
   pushbutton_profile: "4"
-  # A valid reading must arrive within 5s of the 1s INA3221 polling interval.
   # Run detection source (Run Detection Source select). Indices are persisted; keep the option order.
   run_source_local: "0"
   run_source_ha_number: "1"
@@ -20,6 +19,8 @@ substitutions:
   # read 0 with no load or before the inverter accepts the generator).
   ha_run_sensor: "sensor.generator_ac_input_voltage"
   ha_run_binary_sensor: "binary_sensor.generator_running"
+  # Run feedback is fresh while a valid sample arrived in the last 5 s (local sensor: 1 s polling;
+  # remote sources are refreshed every second by the 1 s interval).
   output_feedback_fresh: "(id(output_voltage_valid) && millis() - id(output_voltage_sample_ms) <= 5000u)"
   relay_settings_idle: >-
     (${confirmed_stopped} && !id(is_starting) &&
@@ -119,15 +120,14 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
-  # Enable fallback hotspot in case wifi connection fails
+  # Fallback hotspot when WiFi fails. Its captive portal can install firmware, so the password must be
+  # private: set fallback_ap_password (8+ characters) in secrets.yaml.
   ap:
     ssid: "Generator Fallback"
-    password: "generator123"
+    password: !secret fallback_ap_password
 
-# OPTIONAL: Ethernet (Custom PCB with PoE option only)
-# Uncomment this section if you're using the Custom PCB with PoE/Ethernet hardware
-# Requires: W5500 Ethernet controller + RJ45 jack populated on PCB
-# Note: GPIO18-21 are used for SPI when Ethernet is enabled
+# OPTIONAL: Ethernet for boards with a W5500 SPI Ethernet controller (not on the Bevrlink board).
+# Uncomment and adjust the pins for your board. Note: these pins are then used for SPI.
 #
 # ethernet:
 #   type: W5500
@@ -154,9 +154,17 @@ api:
   encryption:
     key: !secret api_encryption_key
 
+# OTA uploads are authenticated and encrypted with the API encryption key. A controller still running
+# older firmware with an OTA password needs one migration upload (or flash it once over USB):
+#   ota:
+#     - platform: esphome
+#       password: !secret ota_password
+#       encryption:
+#         allow_plaintext_upload: true
+# After that upload, go back to the block below.
 ota:
   - platform: esphome
-    password: !secret ota_password
+    encryption: {}
 
 # ESPHome web server with a bundled dashboard
 web_server:
@@ -167,6 +175,13 @@ web_server:
   css_url: ""
   css_include: ui/dashboard.css
   log: false
+  # No unauthenticated firmware upload (/update) on the dashboard port. Updates use encrypted OTA; the
+  # captive portal keeps its upload page only on the password-protected fallback hotspot.
+  ota: false
+  # Optional login for the dashboard (add web_username and web_password to secrets.yaml):
+  # auth:
+  #   username: !secret web_username
+  #   password: !secret web_password
 
 # I2C bus configuration for the INA3221
 i2c:
@@ -581,6 +596,7 @@ switch:
   # All default OFF and restore their last state. Nothing runs until the clock is valid.
   - platform: template
     name: "Exercise Run"
+    entity_category: config
     id: exercise_run
     icon: "mdi:calendar-sync"
     optimistic: true
@@ -588,6 +604,7 @@ switch:
 
   - platform: template
     name: "Schedule 1 Enabled"
+    entity_category: config
     id: schedule1_enabled
     icon: "mdi:calendar-clock"
     optimistic: true
@@ -595,6 +612,7 @@ switch:
 
   - platform: template
     name: "Schedule 2 Enabled"
+    entity_category: config
     id: schedule2_enabled
     icon: "mdi:calendar-clock"
     optimistic: true
@@ -602,6 +620,7 @@ switch:
 
   - platform: template
     name: "Quiet Hours"
+    entity_category: config
     id: quiet_hours
     icon: "mdi:weather-night"
     optimistic: true
@@ -610,6 +629,7 @@ switch:
   # Default OFF: the solar inverter may need power during quiet hours.
   - platform: template
     name: "Quiet Hours Also Block Solar Auto-Start"
+    entity_category: config
     id: quiet_solar_block
     icon: "mdi:solar-power-variant-outline"
     optimistic: true
@@ -654,7 +674,7 @@ switch:
           then:
             - switch.turn_off: eco_throttle
 
-  # Travel / storage mode: blocks every automatic start (contact now; battery, schedule and Cerbo later).
+  # Travel / storage mode: blocks every automatic start (contact, Cerbo, battery charge, schedules).
   # Manual starts still work and a running generator is not stopped. Restored on boot, default off.
   - platform: template
     name: "Travel Mode"
@@ -691,6 +711,7 @@ switch:
   # --- Battery charge run setting (persistent, default OFF) ---
   - platform: template
     name: "Battery Charge Run"
+    entity_category: config
     id: battery_charge_enabled
     icon: "mdi:battery-charging"
     optimistic: true
@@ -707,6 +728,7 @@ switch:
 select:
   - platform: template
     name: "Relay Profile"
+    entity_category: config
     id: relay_profile
     options:
       - "Predator 5000"
@@ -740,6 +762,7 @@ select:
   # Run Confirmation Timeout, and the single push-button profile is refused with them.
   - platform: template
     name: "Run Detection Source"
+    entity_category: config
     id: run_detection_source
     icon: "mdi:engine"
     options:
@@ -772,6 +795,7 @@ select:
   # Option order matters: schedule_tick maps the index to days of the week.
   - platform: template
     name: "Exercise Day"
+    entity_category: config
     id: exercise_day
     icon: "mdi:calendar-week"
     optimistic: true
@@ -781,6 +805,7 @@ select:
 
   - platform: template
     name: "Schedule 1 Days"
+    entity_category: config
     id: schedule1_days
     icon: "mdi:calendar-week"
     optimistic: true
@@ -790,6 +815,7 @@ select:
 
   - platform: template
     name: "Schedule 1 Repeat"
+    entity_category: config
     id: schedule1_repeat
     icon: "mdi:repeat"
     optimistic: true
@@ -799,6 +825,7 @@ select:
 
   - platform: template
     name: "Schedule 2 Days"
+    entity_category: config
     id: schedule2_days
     icon: "mdi:calendar-week"
     optimistic: true
@@ -808,6 +835,7 @@ select:
 
   - platform: template
     name: "Schedule 2 Repeat"
+    entity_category: config
     id: schedule2_repeat
     icon: "mdi:repeat"
     optimistic: true
@@ -821,6 +849,7 @@ number:
   # for example 90 for AC volts or 40 for hertz.
   - platform: template
     name: "Remote Run Threshold"
+    entity_category: config
     id: remote_run_threshold
     icon: "mdi:sine-wave"
     optimistic: true
@@ -835,6 +864,7 @@ number:
   # 30-60 s to accept a generator). Ignored with the local sensor.
   - platform: template
     name: "Run Confirmation Timeout"
+    entity_category: config
     id: run_confirm_timeout
     icon: "mdi:timer-sand"
     optimistic: true
@@ -849,6 +879,7 @@ number:
   # Applies to both generic momentary contacts. Predator uses fixed OEM timing.
   - platform: template
     name: "Relay Pulse Duration"
+    entity_category: config
     id: relay_pulse_duration
     min_value: 100
     max_value: 2000
@@ -870,6 +901,7 @@ number:
   # Key switch profile: K1 releases as soon as running is confirmed, or at this limit.
   - platform: template
     name: "Key Switch Crank Time"
+    entity_category: config
     id: keyswitch_crank_time
     icon: "mdi:engine-outline"
     min_value: 1
@@ -892,6 +924,7 @@ number:
   # Key switch profile: K4 preheat before cranking (diesel glow plugs). 0 disables K4.
   - platform: template
     name: "Key Switch Preheat Time"
+    entity_category: config
     id: keyswitch_preheat_time
     icon: "mdi:heating-coil"
     min_value: 0
@@ -914,6 +947,7 @@ number:
   # --- Single push-button (start/stop) profile: K1 press lengths ---
   - platform: template
     name: "Push-Button Press Time"
+    entity_category: config
     id: pushbutton_press_time
     icon: "mdi:gesture-tap-button"
     min_value: 0.2
@@ -936,6 +970,7 @@ number:
   # Some generators need a long press to stop.
   - platform: template
     name: "Push-Button Stop Press Time"
+    entity_category: config
     id: pushbutton_stop_press_time
     icon: "mdi:gesture-tap-button"
     min_value: 0.2
@@ -957,6 +992,7 @@ number:
 
   - platform: template
     name: "Start Retry Attempts"
+    entity_category: config
     id: retry_attempts
     icon: "mdi:repeat"
     optimistic: true
@@ -969,6 +1005,7 @@ number:
     
   - platform: template
     name: "Start Retry Delay"
+    entity_category: config
     id: retry_delay
     icon: "mdi:timer"
     optimistic: true
@@ -983,6 +1020,7 @@ number:
   # Hour meter - manually adjustable and saved during operation
   - platform: template
     name: "Generator Hour Meter"
+    entity_category: config
     id: hour_meter
     icon: "mdi:counter"
     optimistic: true
@@ -990,7 +1028,8 @@ number:
     max_value: 99999
     step: 1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1004,6 +1043,7 @@ number:
   # Auto-shutdown timer (0 = disabled)
   - platform: template
     name: "Auto-Shutdown Timer"
+    entity_category: config
     id: auto_shutdown_hours
     icon: "mdi:timer-stop"
     optimistic: true
@@ -1011,7 +1051,8 @@ number:
     max_value: 24
     step: 0.1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1025,6 +1066,7 @@ number:
   # Auto-start contact timing. Changes apply immediately, no reflash needed.
   - platform: template
     name: "Auto-Start Contact Steady Time"
+    entity_category: config
     id: auto_start_steady_time
     icon: "mdi:timer-sand"
     optimistic: true
@@ -1038,6 +1080,7 @@ number:
 
   - platform: template
     name: "Auto-Start Minimum Run"
+    entity_category: config
     id: auto_start_min_run
     icon: "mdi:timer-lock-outline"
     optimistic: true
@@ -1051,6 +1094,7 @@ number:
 
   - platform: template
     name: "Auto-Start Cooldown"
+    entity_category: config
     id: auto_start_cooldown
     icon: "mdi:snowflake"
     optimistic: true
@@ -1065,6 +1109,7 @@ number:
   # --- Schedules, exercise run and quiet hours ---
   - platform: template
     name: "Exercise Duration"
+    entity_category: config
     id: exercise_duration
     icon: "mdi:timer-play-outline"
     optimistic: true
@@ -1078,6 +1123,7 @@ number:
 
   - platform: template
     name: "Schedule 1 Duration"
+    entity_category: config
     id: schedule1_duration
     icon: "mdi:timer-outline"
     optimistic: true
@@ -1091,6 +1137,7 @@ number:
 
   - platform: template
     name: "Schedule 2 Duration"
+    entity_category: config
     id: schedule2_duration
     icon: "mdi:timer-outline"
     optimistic: true
@@ -1105,6 +1152,7 @@ number:
   # Maintenance interval (hours between oil changes)
   - platform: template
     name: "Oil Change Interval"
+    entity_category: config
     id: oil_change_interval
     icon: "mdi:oil"
     optimistic: true
@@ -1112,7 +1160,8 @@ number:
     max_value: 500
     step: 25
     initial_value: 100
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1123,6 +1172,7 @@ number:
   # Last oil change hour meter reading
   - platform: template
     name: "Last Oil Change at Hours"
+    entity_category: config
     id: last_oil_change_hours
     icon: "mdi:oil-level"
     optimistic: true
@@ -1130,7 +1180,8 @@ number:
     max_value: 99999
     step: 1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1141,6 +1192,7 @@ number:
   # Air filter maintenance interval
   - platform: template
     name: "Air Filter Interval"
+    entity_category: config
     id: air_filter_interval
     icon: "mdi:air-filter"
     optimistic: true
@@ -1148,7 +1200,8 @@ number:
     max_value: 200
     step: 25
     initial_value: 50
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1158,6 +1211,7 @@ number:
   # Last air filter cleaning hour meter reading
   - platform: template
     name: "Last Air Filter Cleaning at Hours"
+    entity_category: config
     id: last_air_filter_hours
     icon: "mdi:air-filter"
     optimistic: true
@@ -1165,7 +1219,8 @@ number:
     max_value: 99999
     step: 1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1175,6 +1230,7 @@ number:
   # Spark plug maintenance interval
   - platform: template
     name: "Spark Plug Interval"
+    entity_category: config
     id: spark_plug_interval
     icon: "mdi:flash-alert-outline"
     optimistic: true
@@ -1182,7 +1238,8 @@ number:
     max_value: 500
     step: 50
     initial_value: 100
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1192,6 +1249,7 @@ number:
   # Last spark plug replacement hour meter reading
   - platform: template
     name: "Last Spark Plug Replacement at Hours"
+    entity_category: config
     id: last_spark_plug_hours
     icon: "mdi:flash-alert-outline"
     optimistic: true
@@ -1199,7 +1257,8 @@ number:
     max_value: 99999
     step: 1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1209,6 +1268,7 @@ number:
   # Carburetor maintenance interval
   - platform: template
     name: "Carburetor Interval"
+    entity_category: config
     id: carburetor_interval
     icon: "mdi:engine"
     optimistic: true
@@ -1216,7 +1276,8 @@ number:
     max_value: 1000
     step: 50
     initial_value: 300
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1226,6 +1287,7 @@ number:
   # Last carburetor cleaning hour meter reading
   - platform: template
     name: "Last Carburetor Cleaning at Hours"
+    entity_category: config
     id: last_carburetor_hours
     icon: "mdi:engine"
     optimistic: true
@@ -1233,7 +1295,8 @@ number:
     max_value: 99999
     step: 1
     initial_value: 0
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     restore_value: true
     mode: box
     on_value:
@@ -1243,6 +1306,7 @@ number:
   # Startup delay (prevent accidental starts on boot)
   - platform: template
     name: "Startup Delay"
+    entity_category: config
     id: startup_delay_seconds
     icon: "mdi:timer-sand"
     optimistic: true
@@ -1257,6 +1321,7 @@ number:
   # Failed start lockout period
   - platform: template
     name: "Failed Start Lockout"
+    entity_category: config
     id: failed_start_lockout_minutes
     icon: "mdi:lock-clock"
     optimistic: true
@@ -1271,6 +1336,7 @@ number:
   # Low voltage warning threshold
   - platform: template
     name: "Low Voltage Warning"
+    entity_category: config
     id: low_voltage_threshold
     icon: "mdi:battery-alert"
     optimistic: true
@@ -1285,6 +1351,7 @@ number:
   # --- Battery charge run settings ---
   - platform: template
     name: "Battery Charge Start Voltage"
+    entity_category: config
     id: charge_start_voltage
     icon: "mdi:battery-low"
     optimistic: true
@@ -1298,6 +1365,7 @@ number:
 
   - platform: template
     name: "Battery Charge Delay"
+    entity_category: config
     id: charge_delay_time
     icon: "mdi:timer-sand"
     optimistic: true
@@ -1311,6 +1379,7 @@ number:
 
   - platform: template
     name: "Battery Charge Run Time"
+    entity_category: config
     id: charge_run_time
     icon: "mdi:timer-outline"
     optimistic: true
@@ -1344,11 +1413,8 @@ button:
       - if:
           condition:
             lambda: |-
-              const auto lockout_ms = id(failed_start_lockout_minutes).state * 60000;
-              const bool locked = id(failed_start_lockout_time) != 0 &&
-                                  millis() - id(failed_start_lockout_time) < lockout_ms;
               return id(startup_delay_complete) && ${confirmed_stopped} &&
-                     !id(is_starting) && !id(shutdown_generator).is_running() && !locked;
+                     !id(is_starting) && !id(shutdown_generator).is_running() && !(${lockout_active});
           then:
             - if:
                 condition:
@@ -1386,6 +1452,7 @@ button:
   # Reset oil change reminder
   - platform: template
     name: "Reset Oil Change Reminder"
+    entity_category: config
     icon: "mdi:oil-level"
     on_press:
       - script.execute: save_runtime
@@ -1399,6 +1466,7 @@ button:
   # Reset air filter reminder
   - platform: template
     name: "Reset Air Filter Reminder"
+    entity_category: config
     icon: "mdi:air-filter"
     on_press:
       - script.execute: save_runtime
@@ -1412,6 +1480,7 @@ button:
   # Reset spark plug reminder
   - platform: template
     name: "Reset Spark Plug Reminder"
+    entity_category: config
     icon: "mdi:flash-alert-outline"
     on_press:
       - script.execute: save_runtime
@@ -1425,6 +1494,7 @@ button:
   # Reset carburetor reminder
   - platform: template
     name: "Reset Carburetor Reminder"
+    entity_category: config
     icon: "mdi:engine"
     on_press:
       - script.execute: save_runtime
@@ -1435,7 +1505,6 @@ button:
           format: "Carburetor reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
 
-# Main start sequence script
 script:
   - id: save_runtime
     then:
@@ -1612,7 +1681,7 @@ script:
                 id: shutdown_generator
                 reason: "start failed"
 
-  # AUTOMATIC SOURCE ENTRY POINTS (contact, and later battery/schedule/Cerbo over WiFi)
+  # AUTOMATIC SOURCE ENTRY POINTS (contact, Cerbo, battery charge, schedule and exercise run)
   #   auto_start_request(source): cancels any pending automatic stop, then starts through
   #     start_generator_button, so startup delay, confirmed-stopped feedback and the failed-start
   #     lockout all still apply. Does nothing if the generator is running or starting.
@@ -1893,9 +1962,7 @@ script:
               uint8_t block = 0;
               if (id(battery_voltage).state < ${charge_min_start_volts}) block = 1;
               else if (id(charge_has_run)) block = 2;
-              else if (!id(startup_delay_complete) ||
-                       (id(failed_start_lockout_time) != 0 &&
-                        now - id(failed_start_lockout_time) < id(failed_start_lockout_minutes).state * 60000.0f)) block = 3;
+              else if (!id(startup_delay_complete) || ${lockout_active}) block = 3;
               else if (${travel_on}) block = 5;
               else if (${quiet_auto_blocked}) block = 6;
               if (block != id(charge_block_code)) {
@@ -2291,6 +2358,7 @@ text_sensor:
   # Which run-detection source is active and what it reports. Publishes only when the text changes.
   - platform: template
     name: "Run Detection Status"
+    entity_category: diagnostic
     id: run_detection_status
     icon: "mdi:engine"
     update_interval: 1s
@@ -2456,22 +2524,32 @@ text_sensor:
   # --- Schedules, exercise run and quiet hours ---
   - platform: template
     name: "Controller Time"
+    entity_category: diagnostic
     id: controller_time
     icon: "mdi:clock-outline"
     update_interval: 10s
     lambda: |-
-      auto now = id(sntp_time).now();
-      if (!now.is_valid()) return {"Not set"};
-      return {now.strftime("%a %Y-%m-%d %H:%M")};
+      const std::string text = [&]() -> std::string {
+        auto now = id(sntp_time).now();
+        if (!now.is_valid()) return {"Not set"};
+        return {now.strftime("%a %Y-%m-%d %H:%M")};
+      }();
+      if (id(controller_time).has_state() && id(controller_time).state == text) return {};
+      return text;
 
   - platform: template
     name: "Time Source"
+    entity_category: diagnostic
     id: time_source_text
     icon: "mdi:clock-check-outline"
     update_interval: 10s
     lambda: |-
-      if (!${clock_valid}) return {"Not set"};
-      return {id(time_source) == 2 ? "Home Assistant" : "NTP"};
+      const std::string text = [&]() -> std::string {
+        if (!${clock_valid}) return {"Not set"};
+        return {id(time_source) == 2 ? "Home Assistant" : "NTP"};
+      }();
+      if (id(time_source_text).has_state() && id(time_source_text).state == text) return {};
+      return text;
 
   - platform: template
     name: "Schedule Status"
@@ -2479,39 +2557,50 @@ text_sensor:
     icon: "mdi:calendar-check"
     update_interval: 5s
     lambda: |-
-      if (!${clock_valid}) return {"Clock not set — schedules paused"};
-      if (id(quiet_hours_active).state) {
-        char buf[64];
-        snprintf(buf, sizeof(buf), "Quiet hours until %02d:%02d%s", id(quiet_end).hour, id(quiet_end).minute,
-                 id(quiet_solar_block).state ? " (solar contact blocked too)" : "");
-        return {buf};
-      }
-      if (id(sched_holds_run)) return {"Scheduled run in progress"};
-      if (id(exercise_run).state || id(schedule1_enabled).state || id(schedule2_enabled).state) return {"Schedules armed"};
-      return {"No schedules enabled"};
+      const std::string text = [&]() -> std::string {
+        if (!${clock_valid}) return {"Clock not set — schedules paused"};
+        if (id(quiet_hours_active).state) {
+          char buf[64];
+          snprintf(buf, sizeof(buf), "Quiet hours until %02d:%02d%s", id(quiet_end).hour, id(quiet_end).minute,
+                   id(quiet_solar_block).state ? " (solar contact blocked too)" : "");
+          return {buf};
+        }
+        if (id(sched_holds_run)) return {"Scheduled run in progress"};
+        if (id(exercise_run).state || id(schedule1_enabled).state || id(schedule2_enabled).state) return {"Schedules armed"};
+        return {"No schedules enabled"};
+      }();
+      if (id(schedule_status).has_state() && id(schedule_status).state == text) return {};
+      return text;
 
   - platform: template
     name: "Next Scheduled Run"
     id: next_scheduled_run
     icon: "mdi:calendar-arrow-right"
     update_interval: 5s
-    lambda: 'return {id(sched_next_text)};'
+    lambda: |-
+      if (id(next_scheduled_run).has_state() && id(next_scheduled_run).state == id(sched_next_text)) return {};
+      return id(sched_next_text);
 
   - platform: template
     name: "Lockout Status"
+    entity_category: diagnostic
     id: lockout_status
     icon: "mdi:lock"
     update_interval: 5s
     lambda: |-
-      if (id(failed_start_lockout_time) > 0) {
-        unsigned long lockout_duration = id(failed_start_lockout_minutes).state * 60000;
-        unsigned long elapsed = millis() - id(failed_start_lockout_time);
-        if (elapsed < lockout_duration) {
-          unsigned long remaining = (lockout_duration - elapsed) / 1000;
-          return {"Locked: " + std::to_string(remaining) + "s remaining"};
+      const std::string text = [&]() -> std::string {
+        if (id(failed_start_lockout_time) > 0) {
+          unsigned long lockout_duration = id(failed_start_lockout_minutes).state * 60000;
+          unsigned long elapsed = millis() - id(failed_start_lockout_time);
+          if (elapsed < lockout_duration) {
+            unsigned long remaining = (lockout_duration - elapsed) / 1000;
+            return {"Locked: " + std::to_string(remaining) + "s remaining"};
+          }
         }
-      }
-      return {"Ready"};
+        return {"Ready"};
+      }();
+      if (id(lockout_status).has_state() && id(lockout_status).state == text) return {};
+      return text;
 
   - platform: template
     name: "Oil Change Status"
@@ -2519,12 +2608,16 @@ text_sensor:
     icon: "mdi:oil"
     update_interval: 60s
     lambda: |-
-      float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
-      if (hours_since_change >= id(oil_change_interval).state) {
-        return {"Oil Change Needed"};
-      } else {
-        return {"Oil Ok"};
-      }
+      const std::string text = [&]() -> std::string {
+        float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
+        if (hours_since_change >= id(oil_change_interval).state) {
+          return {"Oil Change Needed"};
+        } else {
+          return {"Oil Ok"};
+        }
+      }();
+      if (id(oil_change_status).has_state() && id(oil_change_status).state == text) return {};
+      return text;
 
   # Who started the generator and for how long it has run (or how long the last run lasted).
   - platform: template
@@ -2624,7 +2717,6 @@ text_sensor:
     icon: "mdi:format-list-bulleted"
     entity_category: diagnostic
 
-# WiFi signal sensor
 sensor:
   # Home Assistant run-detection source ("Home Assistant (numeric)"). Set the entity with the ha_run_sensor
   # substitution. Internal: used only for run detection.
@@ -2641,15 +2733,15 @@ sensor:
     name: "Uptime"
     update_interval: 60s
   
-  # INA3221 R010 - 3-Channel power monitoring (replaces dual INA219 setup)
+  # INA3221 R010 voltage monitor (local run detection and starter battery)
   # Connected to: CH1=Generator DC output, CH2=Battery terminals
   # Uses 0.01 ohm sense resistors for higher current capacity and lower voltage drop
-  # Default I2C address 0x40 - no address bridging required (eliminates A0 bridge complexity)
+  # Default I2C address 0x40
   # Voltage-only monitoring via parallel connections to measurement points
   - platform: ina3221
     address: 0x40
     channel_1:
-      # Channel 1 - Generator DC output monitoring (replaces INA219 #1)
+      # Channel 1 - Generator DC output monitoring
       # Connected to generator DC output receptacle on front panel
       # Provides reliable running detection - voltage only present when generator actually running
       shunt_resistance: 0.01 ohm  # R010 specification from documentation
@@ -2679,9 +2771,8 @@ sensor:
         id: dc_shunt_voltage
         internal: true  # Not exposed - only used internally
     channel_2:
-      # Channel 2 - Battery monitoring (replaces INA219 #2)
+      # Channel 2 - Starter battery monitoring
       # Connected via parallel taps to battery terminals for voltage-only monitoring
-      # Eliminates need for A0 bridge soldering required by dual INA219 setup
       shunt_resistance: 0.01 ohm  # R010 specification from documentation
       current:
         id: battery_current
@@ -2726,8 +2817,10 @@ sensor:
   - platform: template
     name: "Current Session Runtime"
     id: session_runtime
+    state_class: measurement
     icon: "mdi:timer-outline"
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     accuracy_decimals: 2
     update_interval: 10s
     lambda: |-
@@ -2741,8 +2834,10 @@ sensor:
   - platform: template
     name: "Hours Until Oil Change"
     id: hours_until_maintenance
+    state_class: measurement
     icon: "mdi:oil"
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     accuracy_decimals: 1
     update_interval: 60s
     lambda: |-
@@ -2754,8 +2849,10 @@ sensor:
   - platform: template
     name: "Hours Until Air Filter Cleaning"
     id: hours_until_air_filter
+    state_class: measurement
     icon: "mdi:air-filter"
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     accuracy_decimals: 1
     update_interval: 60s
     lambda: |-
@@ -2767,8 +2864,10 @@ sensor:
   - platform: template
     name: "Hours Until Spark Plug Replacement"
     id: hours_until_spark_plug
+    state_class: measurement
     icon: "mdi:flash-alert-outline"
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     accuracy_decimals: 1
     update_interval: 60s
     lambda: |-
@@ -2780,8 +2879,10 @@ sensor:
   - platform: template
     name: "Hours Until Carburetor Cleaning"
     id: hours_until_carburetor
+    state_class: measurement
     icon: "mdi:engine"
-    unit_of_measurement: "hrs"
+    unit_of_measurement: "h"
+    device_class: duration
     accuracy_decimals: 1
     update_interval: 60s
     lambda: |-
@@ -2951,10 +3052,12 @@ binary_sensor:
   # Closed (COM to NO): GPIO15 pulled LOW. The contact must stay closed for the
   # Auto-Start Contact Steady Time before auto_start_request runs, and open for the same time
   # before auto_stop_request runs (see the script comments for the minimum run and cooldown).
-  # NOTE: GPIO33 is NOT used despite references in old documentation
+  # GPIO15 is an ESP32-C6 strapping pin, but it only selects the JTAG signal source and only when the
+  # JTAG_SEL_ENABLE efuse is burned (not the default), so a pulled-up contact input is safe here.
   - platform: gpio
     pin:
       number: GPIO15
+      ignore_strapping_warning: true
       mode:
         input: true
         pullup: true
@@ -3012,6 +3115,7 @@ datetime:
   - platform: template
     type: time
     name: "Exercise Time"
+    entity_category: config
     id: exercise_time
     icon: "mdi:clock-start"
     optimistic: true
@@ -3021,6 +3125,7 @@ datetime:
   - platform: template
     type: time
     name: "Schedule 1 Start Time"
+    entity_category: config
     id: schedule1_time
     icon: "mdi:clock-start"
     optimistic: true
@@ -3030,6 +3135,7 @@ datetime:
   - platform: template
     type: time
     name: "Schedule 2 Start Time"
+    entity_category: config
     id: schedule2_time
     icon: "mdi:clock-start"
     optimistic: true
@@ -3039,6 +3145,7 @@ datetime:
   - platform: template
     type: time
     name: "Quiet Hours Start"
+    entity_category: config
     id: quiet_start
     icon: "mdi:weather-night"
     optimistic: true
@@ -3048,6 +3155,7 @@ datetime:
   - platform: template
     type: time
     name: "Quiet Hours End"
+    entity_category: config
     id: quiet_end
     icon: "mdi:weather-sunny"
     optimistic: true

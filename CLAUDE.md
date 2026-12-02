@@ -36,7 +36,7 @@ esphome logs esphome/predator5000-esphome.yaml
 
 ### Configuration
 - **Secrets**: Copy `esphome/secrets.yaml.example` to `esphome/secrets.yaml` and fill in your values (contains actual WiFi/API credentials, in .gitignore)
-- **Generate encryption key**: `esphome generate-encryption-key`
+- **Generate encryption key**: `openssl rand -base64 32` (the API key also encrypts OTA; `fallback_ap_password` protects the fallback hotspot)
 
 ## Architecture
 
@@ -236,6 +236,16 @@ See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for cont
 - Some ESPHome components may have limited support on C6
 - `web_server: version: 2` required for proper functionality
 - OTA updates fully supported
+
+### Security
+- OTA uses `encryption: {}` (the API key); there is no OTA password. The comment above `ota:` gives the one-time migration block for a device still on password OTA.
+- `web_server: ota: false` closes the unauthenticated `/update` endpoint that the captive portal would otherwise enable on port 80. Keep it.
+- The fallback hotspot password comes from `fallback_ap_password` in secrets.yaml (its captive portal can install firmware). Optional dashboard login: the commented `auth:` block under `web_server:`.
+
+### Entity Conventions
+- Settings (numbers, selects, times, schedule/charge switches, Cerbo Link, reset buttons) use `entity_category: config`; status readouts such as Run Detection Status, Controller Time, Time Source and Lockout Status use `diagnostic`. Primary controls and the main status stay uncategorized.
+- Hour values use `unit_of_measurement: "h"` with `device_class: duration` (sensors also `state_class: measurement`).
+- Template text sensors publish only when their text changes (see Timers and Status Text).
 
 ### Power and Logging
 - The Bevrlink board runs from the generator's 12 V starter battery and drives 12 V relay coils; generic boards may need a buck converter.

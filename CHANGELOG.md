@@ -20,6 +20,19 @@ Notable changes to ESP Gen Control. Earlier alpha releases are listed on the [re
 - **Logging:** level lowered to INFO.
 - **Status text:** status text sensors publish only when their text changes.
 - **Timers:** per-second timers merged into one.
+- **Home Assistant metadata:** settings are categorized as configuration and status readouts as diagnostic. Hour values use `h` with the duration device class. All template text sensors publish only on change. GPIO15's strapping-pin warning is documented and silenced.
+- **Embed script:** `scripts/embed_wiring_data.py` uses argparse and passes ruff.
+
+### Security
+- **Firmware upload:** closed the unauthenticated `/update` endpoint on the dashboard port (`web_server: ota: false`).
+- **OTA:** updates now use the API encryption key instead of a password. The YAML documents the one-time migration.
+- **Fallback hotspot:** its password moved from the YAML to `fallback_ap_password` in secrets.yaml.
+- **Dashboard login:** an optional login block for the dashboard (`web_server: auth`).
+
+### Fixed
+- **Cerbo link:** removed the fixed MQTT client ID, so several controllers can share one Cerbo broker. The keepalive no longer makes the Cerbo republish every topic: it uses `suppress-republish` plus read requests for the two values it follows.
+- **Lockout check:** the failed-start lockout is now checked in one place.
+- **Comments and docs:** stale firmware comments, and the documented key-generation command.
 
 ### Removed
 - **Standalone PWA:** removed, along with outdated installation guides, the old wiring diagram and a saved third-party product page.

@@ -65,15 +65,15 @@ Default pin map (Bevrlink):
    ```bash
    cp esphome/secrets.yaml.example esphome/secrets.yaml
    ```
-   Fill in `wifi_ssid`, `wifi_password`, `ota_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`). Optionally:
+   Fill in `wifi_ssid`, `wifi_password`, `fallback_ap_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`; it also encrypts OTA updates). Optionally:
    - set your time zone with the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml`;
    - to follow a Cerbo GX over WiFi, set the broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`, then uncomment its `packages:` include in the main YAML. It's off by default because MQTT adds about 7% to the firmware size.
-3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi.
+3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi, encrypted with your API key. A controller still running older firmware with an OTA password needs one migration step; see the comment above `ota:` in the YAML.
    ```bash
    esphome run esphome/predator5000-esphome.yaml
    ```
 4. **First boot.**
-   - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead. Change its default password in the YAML.
+   - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead, using your `fallback_ap_password`.
    - Under **Relay setup**, pick your relay profile and **Run Detection Source**.
    - Confirm that run detection reports running and stopped correctly.
    - Test a manual start and stop before enabling any automatic source.

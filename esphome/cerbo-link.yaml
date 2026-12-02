@@ -6,8 +6,10 @@
 #
 # Victron topics (dbus-flashmq, https://github.com/victronenergy/dbus-flashmq):
 #   N/<portalId>/system/0/Relay/<n>/State   notification, payload {"value": 0|1}  (0 open, 1 closed)
-#   R/<portalId>/keepalive                  read request; empty payload republishes all topics.
-#                                           The Cerbo stops publishing after 60 s without one.
+#   N/<portalId>/vebus/<n>/Ac/ActiveIn/L1/V  inverter AC input voltage (run detection source "Cerbo GX")
+#   R/<portalId>/keepalive                  keeps the Cerbo publishing (it stops after 60 s without one);
+#                                           sent with "suppress-republish" so it does not republish every topic
+#   R/<portalId>/<path>                     read request: the Cerbo answers with the N/ topic for that path
 # Rules (fail-safe):
 #   fresh relay CLOSED -> auto_start_request("cerbo");  fresh relay OPEN -> auto_stop_request("cerbo")
 #   travel mode (and quiet hours when they also block solar) hold a closure back; it starts when the block ends
@@ -26,6 +28,12 @@ substitutions:
   cerbo_acin_topic: "N/${cerbo_portal_id}/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V"
   cerbo_state_topic: "N/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
   cerbo_keepalive_topic: "R/${cerbo_portal_id}/keepalive"
+  # Keepalive that does not make the Cerbo republish every topic (dbus-flashmq "suppress-republish"; older
+  # Venus OS ignores the option and does a full republish, which also works). The two values this package
+  # needs are then requested directly with read requests.
+  cerbo_keepalive_quiet: '{"keepalive-options": ["suppress-republish"]}'
+  cerbo_state_read_topic: "R/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
+  cerbo_acin_read_topic: "R/${cerbo_portal_id}/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V"
   # Keepalive every 30 s (Victron timeout is 60 s). Data older than 90 s (three missed keepalives) is stale.
   cerbo_stale_ms: "90000u"
   cerbo_lost_stop_ms: "600000u"     # keep running this long after the link or data is lost, then stop
@@ -37,7 +45,6 @@ substitutions:
 mqtt:
   broker: ${cerbo_broker}
   port: ${cerbo_port}
-  client_id: gen-controller
   enable_on_boot: false   # enabled by the Cerbo Link switch
   discovery: false        # Home Assistant keeps using the native API
   topic_prefix: null      # do not publish ESPHome entity topics to the Cerbo broker
@@ -51,6 +58,12 @@ mqtt:
         id(remote_cerbo_v) = NAN;
     - mqtt.publish:
         topic: ${cerbo_keepalive_topic}
+        payload: ${cerbo_keepalive_quiet}
+    - mqtt.publish:
+        topic: ${cerbo_state_read_topic}
+        payload: ""
+    - mqtt.publish:
+        topic: ${cerbo_acin_read_topic}
         payload: ""
   on_message:
     - topic: ${cerbo_acin_topic}
@@ -114,6 +127,7 @@ switch:
   - platform: template
     name: "Cerbo Link"
     id: cerbo_link
+    entity_category: config
     icon: "mdi:lan-connect"
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
@@ -128,7 +142,8 @@ switch:
       - mqtt.disable:
 
 interval:
-  # Victron keepalive: the Cerbo stops publishing without one every 60 s.
+  # Victron keepalive (the Cerbo stops publishing without one every 60 s) plus read requests that refresh
+  # the two values this package follows, so they stay fresh even when they do not change.
   - interval: 30s
     then:
       - if:
@@ -137,6 +152,12 @@ interval:
           then:
             - mqtt.publish:
                 topic: ${cerbo_keepalive_topic}
+                payload: ${cerbo_keepalive_quiet}
+            - mqtt.publish:
+                topic: ${cerbo_state_read_topic}
+                payload: ""
+            - mqtt.publish:
+                topic: ${cerbo_acin_read_topic}
                 payload: ""
 
   - interval: 1s
@@ -266,14 +287,19 @@ text_sensor:
     id: cerbo_link_status
     icon: "mdi:lan-connect"
     update_interval: 1s
+    entity_category: diagnostic
     lambda: |-
-      if (!id(cerbo_link).state) return {"Off"};
-      const bool connected = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
-      if (id(cerbo_holding) && id(cerbo_stale_since_ms) != 0 && ${generator_active}) {
-        const int64_t left = static_cast<int64_t>(${cerbo_lost_stop_ms}) - static_cast<int64_t>(millis() - id(cerbo_stale_since_ms));
-        return {std::string(connected ? "Data stale" : "Disconnected") + " · running, stopping in " +
-                std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
-      }
-      if (!connected) return {"Disconnected · never starts"};
-      if (!${cerbo_fresh}) return {id(cerbo_have_data) ? "Connected · data stale" : "Connected · waiting for data"};
-      return {id(cerbo_relay_closed) ? "Connected · relay CLOSED (calling)" : "Connected · relay OPEN"};
+      const std::string text = [&]() -> std::string {
+        if (!id(cerbo_link).state) return {"Off"};
+        const bool connected = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
+        if (id(cerbo_holding) && id(cerbo_stale_since_ms) != 0 && ${generator_active}) {
+          const int64_t left = static_cast<int64_t>(${cerbo_lost_stop_ms}) - static_cast<int64_t>(millis() - id(cerbo_stale_since_ms));
+          return {std::string(connected ? "Data stale" : "Disconnected") + " · running, stopping in " +
+                  std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
+        }
+        if (!connected) return {"Disconnected · never starts"};
+        if (!${cerbo_fresh}) return {id(cerbo_have_data) ? "Connected · data stale" : "Connected · waiting for data"};
+        return {id(cerbo_relay_closed) ? "Connected · relay CLOSED (calling)" : "Connected · relay OPEN"};
+      }();
+      if (id(cerbo_link_status).has_state() && id(cerbo_link_status).state == text) return {};
+      return text;
