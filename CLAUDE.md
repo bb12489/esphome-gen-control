@@ -330,3 +330,13 @@ After configuration changes:
 
 - **v0.1.0-alpha.3**: Last stable release before device discovery experiments
 - Device discovery features (mDNS, NetBIOS, auto-detection) were tested in later commits but removed due to inconsistent cross-platform behavior
+
+## Schedules, Exercise Run and Quiet Hours
+
+- Time: `sntp` (`sntp_time`, used by all logic) plus `homeassistant`; zone from the `timezone` substitution (default UTC). No RTC, so `${clock_valid}` is false after boot until a sync.
+- `schedule_tick` (1 s interval) fires Exercise (index 0) and Schedule 1/2 within 3 minutes after their start, tracked by persisted `sched_fired` epoch minutes. Starts use `auto_start_request("Exercise"|"Schedule")`; the end uses `auto_stop_request("Schedule")` only if the run started from idle (`sched_owns_run`) and the contact doesn't still want it. `sched_holds_run` makes `auto_stop_request` ignore other stop requests while a scheduled run is in progress.
+- `quiet_hours_active` binary sensor; substitutions `quiet_auto_blocked` (also true with no clock) and `quiet_solar_blocked` (needs the "Quiet Hours Also Block Solar Auto-Start" switch) gate automatic sources and the contact respectively.
+- `exercise_last_long_run` is set in the `generator_running` on_release lambda.
+- Pending hooks are marked `INTEGRATION(task2)` / `INTEGRATION(task3)` in the YAML.
+
+See also the user guide section in `Documentation/dashboard-setup-guide.md`.

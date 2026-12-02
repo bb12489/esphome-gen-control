@@ -360,7 +360,8 @@ function createScheduleRow(domain, name, path) {
     const value = String(entity.state ?? entity.value ?? '');
     const shown = domain === 'time' ? value.slice(0, 5) : value;
     output.textContent = shown || '—';
-    if (document.activeElement !== input && shown) input.value = shown;
+    const fill = domain === 'number' && entity.value != null ? String(entity.value) : shown;
+    if (document.activeElement !== input && fill) input.value = fill;
   }};
   return api;
 }
