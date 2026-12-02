@@ -13,6 +13,12 @@ substitutions:
      id(external_start_request).has_state() && !id(external_start_request).state &&
      !id(raw_external_request))
   confirmed_stopped: "(${output_feedback_fresh} && id(generator_running).has_state() && !id(generator_running).state)"
+  # Auto-start contact (GPIO15) helpers. Missing state counts as open, so it can never start the generator.
+  contact_closed: "(id(external_start_request).has_state() && id(external_start_request).state)"
+  generator_active: "((id(generator_running).has_state() && id(generator_running).state) || id(is_starting) || id(power_switch).state)"
+  auto_steady_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_steady_time).state) * 1000.0f)"
+  auto_min_run_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_min_run).state) * 60000.0f)"
+  auto_cooldown_ms: "static_cast<uint32_t>(std::max(0.0f, id(auto_start_cooldown).state) * 60000.0f)"
 
 esphome:
   name: generator-controller
@@ -33,21 +39,7 @@ esphome:
       - delay: !lambda 'return id(startup_delay_seconds).state * 1000;'
       - lambda: 'id(startup_delay_complete) = true;'
       - logger.log: "Startup delay complete - system ready"
-      # A request held through boot (e.g. CerboGX after a controller reboot) never sees a new edge.
-      - if:
-          condition:
-            binary_sensor.is_on: external_start_request
-          then:
-            - logger.log: "External start request already active after startup delay"
-            - wait_until:
-                condition:
-                  lambda: 'return ${output_feedback_fresh};'
-                timeout: 10s
-            - if:
-                condition:
-                  binary_sensor.is_on: external_start_request
-                then:
-                  - button.press: start_generator_button
+      # A contact held closed through boot is handled by auto_start_tick once the startup delay ends.
   on_shutdown:
     priority: -100
     then:
@@ -118,6 +110,11 @@ i2c:
   id: bus_a
 
 interval:
+  # Evaluates the auto-start contact steady times, minimum run and cooldown.
+  - interval: 1s
+    then:
+      - script.execute: auto_start_tick
+
   - interval: 5min
     then:
       - if:
@@ -202,6 +199,26 @@ globals:
     initial_value: 'false'
 
   - id: stop_outputs_released_ms
+    type: uint32_t
+    initial_value: '0'
+
+  # Auto-start state. contact_since_ms is when the debounced contact last changed.
+  # contact_confirmed: the contact stayed closed for the steady time (start handled);
+  # it stays set until the matching stop completes.
+  - id: contact_since_ms
+    type: uint32_t
+    initial_value: '0'
+
+  - id: contact_confirmed
+    type: bool
+    initial_value: 'false'
+
+  # A stop requested by an automatic source, waiting for minimum run and cooldown.
+  - id: auto_stop_pending
+    type: bool
+    initial_value: 'false'
+
+  - id: auto_stop_request_ms
     type: uint32_t
     initial_value: '0'
 
@@ -448,6 +465,46 @@ number:
             then:
               - script.execute: check_auto_shutdown
   
+  # Auto-start contact timing. Changes apply immediately, no reflash needed.
+  - platform: template
+    name: "Auto-Start Contact Steady Time"
+    id: auto_start_steady_time
+    icon: "mdi:timer-sand"
+    optimistic: true
+    min_value: 0
+    max_value: 120
+    step: 1
+    initial_value: 10
+    unit_of_measurement: "s"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Auto-Start Minimum Run"
+    id: auto_start_min_run
+    icon: "mdi:timer-lock-outline"
+    optimistic: true
+    min_value: 0
+    max_value: 240
+    step: 1
+    initial_value: 20
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Auto-Start Cooldown"
+    id: auto_start_cooldown
+    icon: "mdi:snowflake"
+    optimistic: true
+    min_value: 0
+    max_value: 60
+    step: 1
+    initial_value: 2
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
   # Maintenance interval (hours between oil changes)
   - platform: template
     name: "Oil Change Interval"
@@ -876,6 +933,99 @@ script:
             - script.execute: notify_start_failed
             - script.execute: shutdown_generator
 
+  # AUTOMATIC SOURCE ENTRY POINTS (contact, and later battery/schedule/Cerbo over WiFi)
+  #   auto_start_request(source): cancels any pending automatic stop, then starts through
+  #     start_generator_button, so startup delay, confirmed-stopped feedback and the failed-start
+  #     lockout all still apply. Does nothing if the generator is running or starting.
+  #   auto_stop_request(source): marks a pending automatic stop. auto_start_tick performs it after
+  #     the Auto-Start Minimum Run (counted from confirmed running) plus the Auto-Start Cooldown.
+  #     A later auto_start_request cancels it. Manual, auto-shutdown and safety stops call
+  #     shutdown_generator directly and are never delayed.
+  - id: auto_start_request
+    mode: single
+    parameters:
+      source: string
+    then:
+      - lambda: 'id(auto_stop_pending) = false;'
+      - logger.log:
+          format: "Automatic start requested by %s"
+          args: ['source.c_str()']
+      - if:
+          condition:
+            lambda: 'return !(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting);'
+          then:
+            - button.press: start_generator_button
+
+  - id: auto_stop_request
+    mode: single
+    parameters:
+      source: string
+    then:
+      - if:
+          condition:
+            lambda: 'return ${generator_active} && !id(shutdown_generator).is_running() && !id(auto_stop_pending);'
+          then:
+            - logger.log:
+                format: "Automatic stop requested by %s - applying minimum run and cooldown"
+                args: ['source.c_str()']
+            - lambda: |-
+                id(auto_stop_pending) = true;
+                id(auto_stop_request_ms) = millis();
+
+  # Runs every second: contact steady times, then pending automatic stops.
+  - id: auto_start_tick
+    mode: single
+    then:
+      # Closed for the steady time (after boot delay, with fresh feedback): one start attempt per closure.
+      - if:
+          condition:
+            lambda: |-
+              return ${contact_closed} && !id(contact_confirmed) && id(startup_delay_complete) &&
+                     ${output_feedback_fresh} && millis() - id(contact_since_ms) >= ${auto_steady_ms};
+          then:
+            - lambda: 'id(contact_confirmed) = true;'
+            - script.execute:
+                id: auto_start_request
+                source: "Auto-Start Contact"
+      # Open for the steady time after a confirmed closure: request a stop.
+      - if:
+          condition:
+            lambda: |-
+              return !${contact_closed} && id(contact_confirmed) && !id(auto_stop_pending) &&
+                     !id(shutdown_generator).is_running() && millis() - id(contact_since_ms) >= ${auto_steady_ms};
+          then:
+            - if:
+                condition:
+                  lambda: 'return !${generator_active};'
+                then:
+                  - lambda: 'id(contact_confirmed) = false;'
+            - script.execute:
+                id: auto_stop_request
+                source: "Auto-Start Contact"
+      # Drop a pending stop if the generator was already stopped (manual stop, shutdown, failure).
+      - if:
+          condition:
+            lambda: 'return id(auto_stop_pending) && (!${generator_active} || id(shutdown_generator).is_running());'
+          then:
+            - lambda: |-
+                id(auto_stop_pending) = false;
+                id(contact_confirmed) = false;
+      # Minimum run counts from confirmed running; cooldown starts once both it and the request are done.
+      - if:
+          condition:
+            lambda: |-
+              if (!id(auto_stop_pending)) return false;
+              if (!(id(generator_running).has_state() && id(generator_running).state && id(last_running_state))) return true;
+              const int64_t since_request = millis() - id(auto_stop_request_ms);
+              const int64_t past_min_run = static_cast<int64_t>(millis() - id(session_start_time)) - ${auto_min_run_ms};
+              return std::min(since_request, past_min_run) >= static_cast<int64_t>(${auto_cooldown_ms});
+          then:
+            - logger.log: "Automatic stop - minimum run and cooldown complete"
+            - lambda: |-
+                id(auto_stop_pending) = false;
+                id(contact_confirmed) = false;
+            - button.press: stop_generator_button
+
   - id: notify_start_failed
     mode: restart
     then:
@@ -1016,6 +1166,38 @@ text_sensor:
         return {"Power OFF"};
       }
   
+  - platform: template
+    name: "Auto-Start Status"
+    id: auto_start_status
+    icon: "mdi:auto-mode"
+    update_interval: 1s
+    lambda: |-
+      const uint32_t now = millis();
+      const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+      if (id(auto_stop_pending)) {
+        if (!running) return {"Stopping"};
+        const int64_t run_ms = static_cast<int64_t>(now - id(session_start_time));
+        const int64_t min_left = static_cast<int64_t>(${auto_min_run_ms}) - run_ms;
+        if (min_left > 0) {
+          return {"Running, minimum run " + std::to_string((min_left + 59999) / 60000) + " min left"};
+        }
+        const int64_t since_request = static_cast<int64_t>(now - id(auto_stop_request_ms));
+        const int64_t left = static_cast<int64_t>(${auto_cooldown_ms}) - std::min(since_request, -min_left);
+        return {"Cooling down, stopping in " + std::to_string(std::max<int64_t>(left, 0) / 1000) + " s"};
+      }
+      const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
+      const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
+      if (${contact_closed}) {
+        if (id(contact_confirmed)) return {running ? "Contact closed, generator running" : "Idle"};
+        if (!id(startup_delay_complete)) return {"Contact closed, waiting for startup delay"};
+        if (steady_left > 0) return {"Contact closed, starting in " + std::to_string((steady_left + 999) / 1000) + " s"};
+        return {"Contact closed, starting"};
+      }
+      if (id(contact_confirmed) && ${generator_active}) {
+        return {"Contact open, stop request in " + std::to_string(std::max<int64_t>(steady_left, 0) / 1000) + " s"};
+      }
+      return {"Idle"};
+
   - platform: template
     name: "Lockout Status"
     id: lockout_status
@@ -1299,11 +1481,12 @@ binary_sensor:
     icon: "mdi:alert"
     device_class: running
   
-  # External control input (Victron CerboGX or other energy management systems)
-  # ⚠️ TWO-WIRE CONTROL: Single relay, both start AND stop
-  # Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
-  # When relay energizes (COM to NO): GPIO15 pulled LOW = Start Generator
-  # When relay de-energizes (COM disconnects): GPIO15 pulled HIGH = Stop Generator
+  # External control input (Victron CerboGX, inverter relay or other energy management system)
+  # TWO-WIRE CONTROL: one dry contact, closed = run, open = stop.
+  # Wiring: CerboGX relay COM -> Bevrlink GND, CerboGX relay NO -> GPIO15
+  # Closed (COM to NO): GPIO15 pulled LOW. The contact must stay closed for the
+  # Auto-Start Contact Steady Time before auto_start_request runs, and open for the same time
+  # before auto_stop_request runs (see the script comments for the minimum run and cooldown).
   # NOTE: GPIO33 is NOT used despite references in old documentation
   - platform: gpio
     pin:
@@ -1312,37 +1495,23 @@ binary_sensor:
         input: true
         pullup: true
       inverted: true  # Active when relay energizes (COM to NO)
-    name: "External Start Request"
+    name: "Auto-Start Contact"
     id: external_start_request
     on_raw_value:
       - lambda: 'id(raw_external_request) = x;'
     icon: "mdi:flash-auto"
     device_class: power
+    # Short hardware debounce only; the steady time is firmware logic (auto_start_tick).
     filters:
-      - delayed_on: 200ms  # Increased debounce for noisy relay contacts
-      - delayed_off: 1000ms  # Increased to prevent bounce on release
+      - delayed_on: 100ms
+      - delayed_off: 100ms
     on_press:
       then:
-        # Check if startup delay is complete before processing external requests
-        - if:
-            condition:
-              lambda: 'return id(startup_delay_complete);'
-            then:
-              - logger.log: "External start request received (CerboGX/energy system)"
-              - if:
-                  condition:
-                    lambda: 'return !id(generator_running).state && !id(is_starting);'
-                  then:
-                    - logger.log: "Starting generator via external control"
-                    - button.press: start_generator_button
-            else:
-              - logger.log: "External request ignored - startup delay active"
+        - logger.log: "Auto-start contact closed"
+        - lambda: |-
+            id(contact_since_ms) = millis();
+            id(auto_stop_pending) = false;  // Re-closing cancels a pending stop
     on_release:
       then:
-        - logger.log: "External start request released (CerboGX/energy system)"
-        - if:
-            condition:
-              lambda: 'return id(generator_running).state || id(is_starting) || id(power_switch).state;'
-            then:
-              - logger.log: "Stopping generator via external control"
-              - button.press: stop_generator_button
+        - logger.log: "Auto-start contact opened"
+        - lambda: 'id(contact_since_ms) = millis();'

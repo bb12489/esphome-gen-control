@@ -386,6 +386,13 @@ function showReading(output, domain, name, state) {
   output.dataset.raw = state;
   if (domain === 'binary_sensor' && /^(ON|OFF)$/.test(state)) {
     const on = state === 'ON';
+    if (/contact/i.test(name)) {
+      const contact = element('span', on ? 'Closed' : 'Open');
+      contact.className = 'chip';
+      if (on) contact.dataset.tone = 'ok';
+      output.replaceChildren(contact);
+      return;
+    }
     const problem = /fail|warning|locked|triggered|low/i.test(name);
     const chip = element('span', on ? (problem ? 'Active' : 'On') : (problem ? 'Clear' : 'Off'));
     chip.className = 'chip';

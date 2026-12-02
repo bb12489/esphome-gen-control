@@ -188,13 +188,18 @@ Profile and timing changes are rejected unless `relay_settings_idle` holds (fres
 
 ### External Control Integration
 
-**Single GPIO, Two-Wire Control** (Victron CerboGX):
-- **GPIO15** (pull-up, inverted) connects to relay NO terminal
+**Single GPIO, Two-Wire Control** (Victron CerboGX, inverter relay):
+- **GPIO15** (pull-up, inverted) connects to relay NO terminal; binary sensor "Auto-Start Contact" (id `external_start_request`, shown Open/Closed)
 - Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
-- Relay energizes (COM to NO) → GPIO15 pulled LOW → Start generator
-- Relay de-energizes → GPIO15 pulled HIGH → Stop generator
-- Debouncing: 200ms on, 1000ms off (handles noisy contacts)
-- Startup delay check prevents unwanted starts during ESP32 boot
+- Hardware debounce only 100ms; the steady time is firmware logic in `auto_start_tick` (1 s interval)
+- Closed for `Auto-Start Contact Steady Time` (default 10 s) → `auto_start_request`; open that long after a confirmed closure → `auto_stop_request`
+- Startup delay and fresh feedback checks prevent starts during ESP32 boot; a contact held through boot starts once the delay + steady time pass
+
+**Automatic-source entry points** (reuse these for battery run, schedule, Cerbo over WiFi):
+- `auto_start_request(source)`: cancels a pending automatic stop, then presses `start_generator_button` (all start guards and the failed-start lockout apply). One attempt per request.
+- `auto_stop_request(source)`: sets `auto_stop_pending`; `auto_start_tick` performs the stop after `Auto-Start Minimum Run` (from confirmed running, `session_start_time`) plus `Auto-Start Cooldown`. Re-closing the contact or `auto_start_request` cancels it.
+- Manual Stop, auto-shutdown and safety stops call `shutdown_generator` directly and are never delayed. A manual stop clears the pending stop.
+- State: globals `contact_since_ms`, `contact_confirmed`, `auto_stop_pending`, `auto_stop_request_ms`; text sensor "Auto-Start Status"; numbers "Auto-Start Contact Steady Time" / "Auto-Start Minimum Run" / "Auto-Start Cooldown" (persisted).
 
 ### Hour Meter & Maintenance Tracking
 
@@ -259,8 +264,8 @@ See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for cont
 4. NC contacts (like K2 kill circuit) provide fail-safe default-off
 
 ### External Control Modifications
-1. Adjust debounce in `filters` section of `external_start_request`
-2. Modify startup_delay_complete check if boot behavior needs to change
+1. Adjust the hardware debounce in `filters` of `external_start_request`; adjust timing via the three Auto-Start numbers or `auto_start_tick`
+2. Modify startup_delay_complete check in `auto_start_tick` if boot behavior needs to change
 3. **GPIO15** is hardcoded, changing requires wiring update
 4. Test with actual relay to verify bounce characteristics
 

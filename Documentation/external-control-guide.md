@@ -40,6 +40,22 @@ Victron CerboGX uses a **single relay** with three terminals for generator contr
 - When relay **energized** (ON): COM connects to NO = **Start Generator**
 - When relay **de-energized** (OFF): COM disconnects from NO = **Stop Generator**
 
+**Steady time, minimum run and cooldown:**
+
+Many inverters have no minimum run of their own, so the controller filters the contact in firmware. Three settings (dashboard **Controller settings**, also in Home Assistant) apply only to the contact; they take effect immediately and are saved across reboots:
+
+| Setting | Default | Range | Effect |
+|---|---|---|---|
+| **Auto-Start Contact Steady Time** | 10 s | 0–120 s | The contact must stay closed this long before an automatic start, and open this long before a stop is requested. A short blip never starts or stops the generator. |
+| **Auto-Start Minimum Run** | 20 min | 0–240 min (0 = off) | If the contact opens early, the stop waits until the generator has run this long since it was confirmed running. |
+| **Auto-Start Cooldown** | 2 min | 0–60 min (0 = off) | After the stop is requested (and the minimum run is over), the generator keeps running this long, then stops. |
+
+- Re-closing the contact during the steady time, minimum run or cooldown cancels the pending stop.
+- One start attempt is made per closure. A start blocked by the startup delay waits for it; one blocked by the failed-start lockout is not retried while the contact stays closed.
+- A contact held closed through a controller reboot starts the generator once the startup delay and the steady time have both passed.
+- These delays apply only to stops requested by the contact. **Stop Generator** (dashboard or Home Assistant), the Auto-Shutdown Timer and safety stops stop immediately and are never delayed. After a manual stop with the contact still closed, the generator stays stopped until the contact is opened and closed again.
+- A generator started manually is only stopped by the contact if the contact had been closed for the steady time before it opened.
+
 **Simple and Elegant:**
 - Just 2 wires total
 - 1 GPIO pin needed
@@ -219,8 +235,8 @@ The system uses **intelligent priority handling:**
 - ✅ Works perfectly
 - Generator starts from CerboGX
 - User clicks stop in dashboard
-- Generator goes through cooldown and stops
-- CerboGX may restart if conditions still met
+- Generator stops immediately (the minimum run and cooldown only delay contact stops)
+- The generator stays stopped until the contact opens and closes again
 
 **Scenario 2: User starts via web, CerboGX tries to stop**
 - ✅ Works as expected
@@ -237,9 +253,9 @@ The system uses **intelligent priority handling:**
 ### Status Monitoring
 
 **In ESPHome/Home Assistant:**
-- "External Start Signal" sensor shows CerboGX start relay state
-- "External Stop Signal" sensor shows CerboGX stop relay state
-- Logs show "External start signal received" when triggered
+- **Auto-Start Contact** shows the debounced relay state (Closed = run request, Open = no request)
+- **Auto-Start Status** shows what the timers are doing, e.g. `Idle`, `Contact closed, starting in 7 s`, `Running, minimum run 12 min left`, `Cooling down, stopping in 90 s`
+- Logs show `Automatic start requested by Auto-Start Contact` and `Automatic stop requested by ...`
 
 **Useful for:**
 - Debugging integration
@@ -353,7 +369,7 @@ Solutions:
 - Add shielded cable if near AC wiring
 - Check for loose connections
 - Verify pull-up resistors enabled (in code)
-- Increase debounce time in config
+- Increase **Auto-Start Contact Steady Time** in Controller settings (the hardware debounce is fixed at 100 ms)
 
 **Problem: CerboGX won't trigger start**
 
