@@ -213,6 +213,15 @@ Profile and timing changes are rejected unless `relay_settings_idle` holds (fres
 - **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`). Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min` or `Feedback lost`.
 - **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` holds 0 until a time component exists: change the `event_epoch_now` substitution to its timestamp. Call `log_event` for any new automatic source's events.
 
+### Cerbo Link (MQTT over WiFi)
+
+`esphome/cerbo-link.yaml` is a package included by the main config (`packages:`). It adds an `mqtt:` client (`enable_on_boot: false`, no discovery, no default topic prefix) next to the native API, a "Cerbo Link" switch (default off, restored), a 30 s `R/<portalId>/keepalive` publish, and `cerbo_tick` (1 s) which follows `N/<portalId>/system/0/Relay/<n>/State`. Broker, port, Portal ID and relay come from the `cerbo_*` substitutions.
+- Fresh closed relay → `auto_start_request("Cerbo")` once per closure (`cerbo_confirmed`); fresh open → `auto_stop_request("Cerbo")`. "Fresh" = link on, MQTT connected, parsed 0/1 value younger than 90 s; data is cleared on every connect. Missing, stale or unparsable data is never "closed".
+- Link or data lost while `cerbo_holding` → keep running, then `auto_stop_request("Cerbo link lost")` after 10 min.
+- Arbitration lives in `auto_stop_request`: a "Cerbo*" stop is ignored while the contact is closed and confirmed; a contact stop is ignored while `cerbo_holding`.
+- Task 2 hooks (travel mode, quiet hours, activity log, run summary) are marked `# INTEGRATION(task2):` in `cerbo-link.yaml`.
+- Docs: `Documentation/external-control-guide.md` ("Cerbo over WiFi").
+
 ### Hour Meter & Maintenance Tracking
 
 - **Session tracking**: `session_start_time` set when `generator_running` goes ON

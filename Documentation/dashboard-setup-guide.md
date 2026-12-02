@@ -58,6 +58,10 @@ The **Travel / storage mode — blocks all automatic starts** switch sits next t
 
 The collapsible **Activity** panel lists the last 20 events, newest first, with times such as “12 min ago”: start requested (with its source), start confirmed (with the attempt number), start failed and the lockout, stop requested (with its reason), stop confirmed, travel mode on or off, output feedback lost or restored, and low battery warnings. The log lives in the controller's memory and **clears when the controller restarts**. Times are relative to now, because the controller has no clock yet. In Home Assistant the same data is in **Activity Latest** and **Activity Log 1** to **4** (diagnostic entities, five lines each).
 
+### Cerbo Link
+
+Under **Controller settings**, the **Cerbo Link** switch (default off) makes the controller follow the Victron Cerbo GX generator relay over WiFi instead of, or in addition to, the GPIO15 contact. **Live readings** shows **Cerbo Link Status**, for example “Connected · relay CLOSED (calling)”, and **Auto-Start Status** reports “Cerbo relay closed, generator running” while the Cerbo is calling. The broker address, Portal ID and relay number are set in the firmware, not the dashboard. Setup, fail-safe rules and arbitration with the contact are in the [external control guide](external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
+
 ### Kohler 14RESA with RDC2
 
 This is an untested configuration example for the **Maintained two-wire** profile. Kohler documents a remote switch across terminals 3 and 4 on the **14RESA with the RDC2 controller**. In AUTO mode, closing and holding the circuit requests a start and continued operation, and opening it requests a stop. That is the contact behavior of this profile. [Kohler operation manual TP-6804, §2.4.3](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=24) · [§2.4.9](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=26)

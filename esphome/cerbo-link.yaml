@@ -1,0 +1,229 @@
+# Cerbo Link: follow the Victron Cerbo GX generator start/stop relay over WiFi (MQTT).
+#
+# Included from predator5000-esphome.yaml with `packages:`. Optional at runtime: the "Cerbo Link"
+# switch is OFF by default and the MQTT client stays disabled until it is turned on. The broker
+# cannot change at runtime, so set the cerbo_* substitutions (see Documentation/external-control-guide.md).
+#
+# Victron topics (dbus-flashmq, https://github.com/victronenergy/dbus-flashmq):
+#   N/<portalId>/system/0/Relay/<n>/State   notification, payload {"value": 0|1}  (0 open, 1 closed)
+#   R/<portalId>/keepalive                  read request; empty payload republishes all topics.
+#                                           The Cerbo stops publishing after 60 s without one.
+# Rules (fail-safe):
+#   fresh relay CLOSED -> auto_start_request("Cerbo");  fresh relay OPEN -> auto_stop_request("Cerbo")
+#   connection or data lost while running from a Cerbo request -> keep running 10 min, then stop
+#   connection lost / stale / unknown / unparsable data never starts the generator
+
+substitutions:
+  # Placeholders. Override in the main file's substitutions, or on the command line (-s cerbo_broker 192.168.1.50).
+  cerbo_broker: "192.168.1.50"
+  cerbo_port: "1883"
+  cerbo_portal_id: "000000000000"   # VRM Portal ID: Cerbo > Settings > VRM online portal
+  cerbo_relay: "0"                  # 0 or 1: the Cerbo relay set to "Generator start/stop"
+  cerbo_state_topic: "N/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
+  cerbo_keepalive_topic: "R/${cerbo_portal_id}/keepalive"
+  # Keepalive every 30 s (Victron timeout is 60 s). Data older than 90 s (three missed keepalives) is stale.
+  cerbo_stale_ms: "90000u"
+  cerbo_lost_stop_ms: "600000u"     # keep running this long after the link or data is lost, then stop
+  # Connected, link enabled and data younger than cerbo_stale_ms. Everything else is "not fresh".
+  cerbo_fresh: >-
+    (id(cerbo_link).state && mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected() &&
+     id(cerbo_have_data) && millis() - id(cerbo_last_msg_ms) <= ${cerbo_stale_ms})
+
+mqtt:
+  broker: ${cerbo_broker}
+  port: ${cerbo_port}
+  client_id: gen-controller
+  enable_on_boot: false   # enabled by the Cerbo Link switch
+  discovery: false        # Home Assistant keeps using the native API
+  topic_prefix: null      # do not publish ESPHome entity topics to the Cerbo broker
+  birth_message:
+  will_message:
+  shutdown_message:
+  log_topic:
+  on_connect:
+    - lambda: 'id(cerbo_have_data) = false;'   # data from before a drop is never trusted
+    - mqtt.publish:
+        topic: ${cerbo_keepalive_topic}
+        payload: ""
+  on_message:
+    - topic: ${cerbo_state_topic}
+      then:
+        - lambda: |-
+            // Expect {"value": 0} or {"value": 1}. null, empty or anything else is unknown.
+            id(cerbo_have_data) = false;
+            const size_t key = x.find("\"value\"");
+            if (key == std::string::npos) return;
+            const size_t colon = x.find(':', key);
+            if (colon == std::string::npos) return;
+            float v = 0;
+            if (sscanf(x.c_str() + colon + 1, "%f", &v) != 1) return;
+            if (v != 0.0f && v != 1.0f) return;
+            id(cerbo_relay_closed) = v == 1.0f;
+            id(cerbo_have_data) = true;
+            id(cerbo_last_msg_ms) = millis();
+
+# --- Cerbo Link state ---
+globals:
+  - id: cerbo_relay_closed
+    type: bool
+    initial_value: 'false'
+
+  - id: cerbo_have_data
+    type: bool
+    initial_value: 'false'
+
+  - id: cerbo_last_msg_ms
+    type: uint32_t
+    initial_value: '0'
+
+  # A closure was acted on (one start attempt per closure); cleared when a fresh OPEN is seen.
+  - id: cerbo_confirmed
+    type: bool
+    initial_value: 'false'
+
+  # The Cerbo is still asking for a run. Used for arbitration with the GPIO15 contact.
+  - id: cerbo_holding
+    type: bool
+    initial_value: 'false'
+
+  # When the link/data was first lost while holding (0 = not lost).
+  - id: cerbo_stale_since_ms
+    type: uint32_t
+    initial_value: '0'
+
+switch:
+  - platform: template
+    name: "Cerbo Link"
+    id: cerbo_link
+    icon: "mdi:lan-connect"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - lambda: |-
+          id(cerbo_have_data) = false;
+          id(cerbo_confirmed) = false;
+          id(cerbo_holding) = false;
+          id(cerbo_stale_since_ms) = 0;
+      - mqtt.enable:
+    on_turn_off:
+      - mqtt.disable:
+
+interval:
+  # Victron keepalive: the Cerbo stops publishing without one every 60 s.
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            lambda: 'return id(cerbo_link).state && mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();'
+          then:
+            - mqtt.publish:
+                topic: ${cerbo_keepalive_topic}
+                payload: ""
+
+  - interval: 1s
+    then:
+      - script.execute: cerbo_tick
+
+script:
+  - id: cerbo_tick
+    mode: single
+    then:
+      # Link switched off: release a held request (the stop still honors minimum run and cooldown).
+      - if:
+          condition:
+            lambda: 'return !id(cerbo_link).state && (id(cerbo_holding) || id(cerbo_confirmed));'
+          then:
+            - if:
+                condition:
+                  lambda: 'return id(cerbo_holding);'
+                then:
+                  - script.execute:
+                      id: auto_stop_request
+                      source: "Cerbo"
+            - lambda: |-
+                id(cerbo_holding) = false;
+                id(cerbo_confirmed) = false;
+                id(cerbo_stale_since_ms) = 0;
+      # Fresh CLOSED: one automatic start request per closure.
+      - if:
+          condition:
+            lambda: |-
+              return ${cerbo_fresh} && id(cerbo_relay_closed) && !id(cerbo_confirmed) &&
+                     id(startup_delay_complete) && ${output_feedback_fresh};
+          then:
+            # INTEGRATION(task2): travel mode and quiet hours (when set to block solar) must block this
+            # request here, and the blocked request should be logged to the activity log. Decide whether
+            # a blocked closure still latches cerbo_confirmed (no retry until the relay opens) or not.
+            # INTEGRATION(task2): record "Cerbo" as the start source for the run summary / start-source tracking.
+            - logger.log: "Cerbo relay closed - requesting automatic start"
+            - lambda: |-
+                id(cerbo_confirmed) = true;
+                id(cerbo_holding) = true;
+                id(cerbo_stale_since_ms) = 0;
+            - script.execute:
+                id: auto_start_request
+                source: "Cerbo"
+      # Fresh OPEN after a closure: request a stop (minimum run and cooldown apply).
+      - if:
+          condition:
+            lambda: 'return ${cerbo_fresh} && !id(cerbo_relay_closed) && (id(cerbo_holding) || id(cerbo_confirmed));'
+          then:
+            - if:
+                condition:
+                  lambda: 'return id(cerbo_holding);'
+                then:
+                  - logger.log: "Cerbo relay opened - requesting automatic stop"
+                  - script.execute:
+                      id: auto_stop_request
+                      source: "Cerbo"
+            - lambda: |-
+                id(cerbo_holding) = false;
+                id(cerbo_confirmed) = false;
+                id(cerbo_stale_since_ms) = 0;
+      # Link or data lost while holding a run: note the time, keep running up to 10 minutes, then stop.
+      - if:
+          condition:
+            lambda: 'return id(cerbo_link).state && id(cerbo_holding) && !${cerbo_fresh} && id(cerbo_stale_since_ms) == 0;'
+          then:
+            - logger.log: "Cerbo link or data lost - generator keeps running for up to 10 minutes"
+            # INTEGRATION(task2): add "Cerbo link lost" to the activity log.
+            - lambda: 'id(cerbo_stale_since_ms) = std::max<uint32_t>(millis(), 1u);'
+      - if:
+          condition:
+            lambda: 'return id(cerbo_link).state && id(cerbo_holding) && ${cerbo_fresh} && id(cerbo_stale_since_ms) != 0;'
+          then:
+            - logger.log: "Cerbo link recovered"
+            - lambda: 'id(cerbo_stale_since_ms) = 0;'
+      - if:
+          condition:
+            lambda: |-
+              return id(cerbo_link).state && id(cerbo_holding) && !${cerbo_fresh} &&
+                     id(cerbo_stale_since_ms) != 0 && millis() - id(cerbo_stale_since_ms) >= ${cerbo_lost_stop_ms};
+          then:
+            - logger.log: "Cerbo link lost for 10 minutes - requesting automatic stop"
+            # INTEGRATION(task2): log "stopped: Cerbo link lost" to the activity log / run summary stop reason.
+            - script.execute:
+                id: auto_stop_request
+                source: "Cerbo link lost"
+            - lambda: |-
+                id(cerbo_holding) = false;
+                id(cerbo_confirmed) = false;
+                id(cerbo_stale_since_ms) = 0;
+
+text_sensor:
+  - platform: template
+    name: "Cerbo Link Status"
+    id: cerbo_link_status
+    icon: "mdi:lan-connect"
+    update_interval: 1s
+    lambda: |-
+      if (!id(cerbo_link).state) return {"Off"};
+      const bool connected = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
+      if (id(cerbo_holding) && id(cerbo_stale_since_ms) != 0 && ${generator_active}) {
+        const int64_t left = static_cast<int64_t>(${cerbo_lost_stop_ms}) - static_cast<int64_t>(millis() - id(cerbo_stale_since_ms));
+        return {std::string(connected ? "Data stale" : "Disconnected") + " · running, stopping in " +
+                std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
+      }
+      if (!connected) return {"Disconnected · never starts"};
+      if (!${cerbo_fresh}) return {id(cerbo_have_data) ? "Connected · data stale" : "Connected · waiting for data"};
+      return {id(cerbo_relay_closed) ? "Connected · relay CLOSED (calling)" : "Connected · relay OPEN"};

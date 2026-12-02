@@ -464,14 +464,14 @@ function createRow(entity, domain, name, path) {
   const output = element('span', '—');
   if (domain === 'button' || domain === 'switch') {
     // Direct relay controls bypass the generator sequence. Keep them out of the operator UI.
-    if (!/^(Start Generator|Stop Generator|Eco Throttle|Travel Mode|Battery Charge Run|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
+    if (!/^(Start Generator|Stop Generator|Eco Throttle|Travel Mode|Battery Charge Run|Cerbo Link|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
     if (domain === 'switch' && /^travel mode$/i.test(name)) return createTravelRow(name, path);
     const label = /^start generator$/i.test(name) ? 'Start generator' : /^stop generator$/i.test(name) ? 'Stop generator' : name;
     const button = element('button', domain === 'switch' ? 'Toggle' : label);
     if (domain === 'switch') button.setAttribute('aria-label', 'Toggle ' + name);
     if (/^start generator$/i.test(name)) button.insertAdjacentHTML('afterbegin', BUTTON_ICONS.start);
     if (/^stop generator$/i.test(name)) button.insertAdjacentHTML('afterbegin', BUTTON_ICONS.stop);
-    const group = maintenance ? 'maintenance' : /^battery charge/i.test(name) ? 'charge' : /^restart/i.test(name) ? 'settings' : 'operation';
+    const group = maintenance ? 'maintenance' : /^battery charge/i.test(name) ? 'charge' : /^(restart|cerbo link)/i.test(name) ? 'settings' : 'operation';
     const feedback = group === 'operation' ? byId('feedback') : element('div');
     if (group !== 'operation') feedback.setAttribute('role', 'status');
     if (domain === 'switch') {

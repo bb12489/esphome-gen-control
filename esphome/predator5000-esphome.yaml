@@ -45,6 +45,10 @@ substitutions:
   quiet_auto_blocked: "(!${clock_valid} || id(quiet_hours_active).state)"
   quiet_solar_blocked: "(id(quiet_hours_active).state && id(quiet_solar_block).state)"
 
+# Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT). Broker settings are the cerbo_* substitutions in the file.
+packages:
+  cerbo_link: !include cerbo-link.yaml
+
 esphome:
   name: generator-controller
   friendly_name: Predator 5000 Generator
@@ -1500,9 +1504,13 @@ script:
     then:
       - if:
           condition:
-            # Task 5: a scheduled or exercise run in progress holds the run; its own end-of-run clears sched_holds_run first.
-            # INTEGRATION(task3): the battery charge run needs the same kind of hold (or add its flag here).
-            lambda: 'return ${generator_active} && !id(shutdown_generator).is_running() && !id(auto_stop_pending) && !id(sched_holds_run);'
+            # Arbitration (Cerbo Link and wired contact): a stop from one source is ignored while the other
+            # still asks for a run, so the generator stops only when both have released.
+            lambda: |-
+              if (!${generator_active} || id(shutdown_generator).is_running() || id(auto_stop_pending)) return false;
+              if (source.rfind("Cerbo", 0) == 0 && ${contact_closed} && id(contact_confirmed)) return false;
+              if (source == "Auto-Start Contact" && id(cerbo_holding)) return false;
+              return true;
           then:
             - logger.log:
                 format: "Automatic stop requested by %s - applying minimum run and cooldown"
@@ -2120,6 +2128,11 @@ text_sensor:
         const int64_t since_request = static_cast<int64_t>(now - id(auto_stop_request_ms));
         const int64_t left = static_cast<int64_t>(${auto_cooldown_ms}) - std::min(since_request, -min_left);
         return {"Cooling down, stopping in " + std::to_string(std::max<int64_t>(left, 0) / 1000) + " s"};
+      }
+      // Cerbo Link (cerbo-link.yaml): the Cerbo relay is asking for a run.
+      if (id(cerbo_holding)) {
+        if (id(cerbo_stale_since_ms) != 0) return {"Cerbo link lost, holding run"};
+        return {running ? "Cerbo relay closed, generator running" : "Cerbo relay closed, starting"};
       }
       const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
       const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
