@@ -1,81 +1,113 @@
-# ESPHome Generator Control
+# ESP Gen Control
 
-ESPHome-based control system for a Predator 5000 portable generator using an ESP32-C6 with a Bevrlink 4-channel relay board.
+Remote start, stop and automation for portable generators, running on a 4-channel ESP32 relay board with [ESPHome](https://esphome.io/). It was built for the **Predator 5000**, and relay profiles let it drive many other generators. It includes a self-hosted web dashboard, solar/inverter auto-start (Victron Cerbo GX, EG4, Sol-Ark and others), schedules and Home Assistant support. Nothing depends on the cloud.
+
+![Dashboard showing a running generator started by the solar contact](Documentation/images/dashboard-dark.png)
 
 ## Features
 
-- **Automated Start/Stop Sequences**: Complex two-button-press start sequence with retry logic
-- **Battery Monitoring**: INA3221 measurements for generator output and starter battery health
-- **Battery Charge Run** (optional): automatically runs the generator to recharge a low starter battery; see the [external control guide](Documentation/external-control-guide.md#battery-charge-run-starter-battery)
-- **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
-- **External Control Integration**: CerboGX/Victron Energy integration via a GPIO contact or over WiFi (MQTT, optional "Cerbo Link")
-- **Schedules, Exercise Run and Quiet Hours** (optional): weekly exercise run, two schedule slots, NTP/Home Assistant clock; see the [dashboard setup guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours)
-- **Run arbitration**: contact, Cerbo, battery charge and schedules share one rule: the generator stops only after every source has released; see the [external control guide](Documentation/external-control-guide.md#several-sources-at-once-arbitration)
-- **Web Dashboard**: Controller-hosted interface for monitoring, control, run summary, auto-start armed indicator, travel / storage mode, activity log, and generator profile setup
+- **Start and stop safely.** Each start is retried a set number of times, then locked out if it keeps failing. A startup delay at boot prevents accidental starts. Every start and stop is confirmed by a run-detection input, not assumed.
+- **Solar / inverter auto-start.** A dry contact (2-wire) on GPIO15 requests a run. A steady-time filter ignores relay blips, and minimum run and cooldown settings stop short cycling. Alternatively, follow a **Victron Cerbo GX** relay over WiFi (MQTT) with no cable. If the link is lost, the generator never starts, and a running generator stops after 10 minutes.
+- **More automation.**
+  - **Battery charge run** *(pending: needs battery-voltage sensing hardware)*: recharges a low starter battery.
+  - **Weekly exercise run.**
+  - **Two schedule slots.**
+  - **Quiet hours.**
+  - **Travel / storage mode:** blocks every automatic start.
+  - **Shared runs:** when several sources request the generator, it keeps running until all of them have released it.
+- **Status at a glance.**
+  - who started the generator and for how long;
+  - an "Auto-start ARMED" indicator, with the reason when it isn't;
+  - a 20-event activity log;
+  - starter battery voltage and health *(pending: needs battery-voltage sensing hardware)*;
+  - hour meter;
+  - oil, air filter, spark plug and carburetor reminders.
+- **Five relay profiles.**
+  - Predator 5000;
+  - maintained two-wire;
+  - momentary start/stop;
+  - key switch (ignition + crank, optional diesel preheat);
+  - single push-button.
+  You can change the profile from the dashboard without reflashing.
+- **Interactive wiring guide.** It walks you through each relay connection with wire colors, mapped from the Third-party controller drawings. Generator profiles sync from this repo, so new models appear without a firmware update.
+- **Local-first.** The dashboard is served by the controller itself, in light or dark mode, and fits on a phone. Home Assistant discovers every entity through ESPHome's native API, with encryption. Firmware updates install over WiFi.
 
-## Project Structure
-
-```
-esphome/
-├── predator5000-esphome.yaml    # Main ESPHome configuration
-├── secrets.yaml.example        # Template for local credentials
-└── ui/                         # Embedded dashboard JavaScript and CSS
-
-Documentation/                  # Installation, wiring and usage guides
-
-CHANGELOG.md                       # Project changelog
-```
-
-## Quick Start
-
-### 1. Setup Configuration
-
-```bash
-# Copy and edit secrets file
-cp esphome/secrets.yaml.example esphome/secrets.yaml
-nano esphome/secrets.yaml  # Add your WiFi credentials and API keys
-```
-
-### 2. Compile and Upload
-
-```bash
-# Compile and upload (via USB on first install, or OTA for updates)
-esphome run esphome/predator5000-esphome.yaml
-```
-
-### 3. Access Dashboard
-
-Open `http://<controller-ip>/` in a browser on the controller network. The controller serves the dashboard assets from firmware and provides live readings, generator controls, maintenance reminders, and settings.
-
-See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for profile setup and connection troubleshooting.
+| | |
+|---|---|
+| ![Wiring guide for the Honda EU7000is](Documentation/images/wiring-guide-light.png) | ![Dashboard on a phone](Documentation/images/mobile-dark.png) |
+| ![Battery charge run and schedules](Documentation/images/automation-dark.png) | ![Activity log](Documentation/images/activity-dark.png) |
 
 ## Hardware
 
-- **Board**: ESP32-C6-DevKitC-1
-- **Framework**: ESP-IDF
-- **Relay Board**: Bevrlink 4-Channel 5V
-- **Sensors**: INA3221 (channel 1 generator output, channel 2 starter battery)
-- **Generator**: Predator 5000 portable generator. The dashboard guide also includes an [untested maintained two-wire configuration example](Documentation/dashboard-setup-guide.md#kohler-14resa-with-rdc2).
+You need a 4-channel ESP32 relay board.
+
+| Board | Notes |
+|---|---|
+| **Bevrlink 4-channel ESP32-C6 relay board** (reference) | Built-in ESP32-C6, four 12 V relays and a 12 V input, so it runs straight from the generator's starter battery. The firmware's pin map matches it out of the box. [Install guide](Documentation/install-guide-bevrlink.md) |
+| **Generic 4-channel ESP32 relay boards** | ESP32, ESP32-S3 or ESP32-C6 boards with four relays (COM/NO/NC terminals) work as well. Before flashing, edit `esphome/predator5000-esphome.yaml` to match your board: <ul><li>`esp32: board:` (for example `esp32dev` for a classic ESP32);</li><li>the four relay pins and their drive polarity (`inverted`);</li><li>the auto-start contact pin.</li></ul>Power the board from 12 V, directly or through a buck converter. Check each relay with a meter before wiring the generator. |
+
+Default pin map (Bevrlink):
+
+| Function | Pin |
+|---|---|
+| K1 · start / crank | GPIO10 |
+| K2 · kill circuit or stop | GPIO11 (inverted) |
+| K3 · run / ignition | GPIO22 |
+| K4 · Eco throttle or diesel preheat | GPIO23 |
+| Auto-start contact (to GND) | GPIO15 |
+
+> **Run detection is a work in progress.** The firmware confirms every start and stop against a run-detection input. A reliable way to sense the generator's AC or DC output from these relay boards is still being developed, so its wiring isn't documented yet. Never connect generator AC directly to the board.
+
+## Installation
+
+1. **Wire it up.** Follow the [Bevrlink install guide](Documentation/install-guide-bevrlink.md) for the Predator 5000. For other generators, use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered.
+2. **Configure.** Install [ESPHome](https://esphome.io/guides/installing_esphome) (2026.11 or newer), then create your secrets file:
+   ```bash
+   cp esphome/secrets.yaml.example esphome/secrets.yaml
+   ```
+   Fill in `wifi_ssid`, `wifi_password`, `ota_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`). Optionally:
+   - set your time zone with the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml`;
+   - set the Cerbo broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`.
+3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi.
+   ```bash
+   esphome run esphome/predator5000-esphome.yaml
+   ```
+4. **First boot.**
+   - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead. Change its default password in the YAML.
+   - Under **Relay setup**, pick your relay profile.
+   - Confirm that run detection reports running and stopped correctly.
+   - Test a manual start and stop before enabling any automatic source.
+
+## Using it
+
+- **Dashboard.** **Start generator** and **Stop generator** go through the same safety checks as automatic starts. The status card shows the confirmed engine state, what started it, and whether auto-start is armed. Settings, maintenance, battery charge and schedules sit in collapsible panels below. The theme button switches between system, light and dark.
+- **Auto-start.**
+  - **Contact:** wire your inverter's generator relay to GPIO15 and GND. Its timing is set by Steady Time (10 s), Minimum Run (20 min) and Cooldown (2 min).
+  - **Cerbo over WiFi:** turn on **Cerbo Link** instead. See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
+  - **Manual stop:** a manual stop always takes effect immediately.
+- **Automation.** Enable **Exercise Run**, the schedules or **Quiet Hours** in the dashboard; all are off by default. **Battery Charge Run** is pending until battery-voltage sensing hardware is settled. Use **Travel / storage mode** before moving or servicing the generator. Details are in the [dashboard guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).
+- **Relay profiles.** You can change the profile only while the generator is confirmed stopped.
+
+  ![Relay setup panel](Documentation/images/relay-setup-light.png)
+
+- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. Pick a generator to see each relay connection. Use **Propose a wiring profile** to send a new model as a GitHub issue. Most models besides the Predator 5000 are documented but untested on hardware.
+- **Home Assistant.** Add the device through the ESPHome integration with your API key. Every sensor, switch and setting appears automatically.
 
 ## Documentation
 
-The controller's dashboard includes a **Wiring guide** tab (`http://<controller-ip>/#wiring`). You can also open [the same guide](Documentation/wiring-guide.html) from a checkout before the controller is powered. Choose your generator to trace each relay contact, or use **Propose a wiring profile** to prepare a GitHub issue. Generator profiles live in [`Documentation/wiring-profiles.json`](Documentation/wiring-profiles.json). When online, the guide syncs them from GitHub `main`, so new profiles appear without reflashing. Offline, it uses the copy built into the firmware.
+| Guide | Covers |
+|---|---|
+| [Dashboard setup](Documentation/dashboard-setup-guide.md) | Access, relay profiles, travel mode, activity log, schedules, battery charge run |
+| [External control](Documentation/external-control-guide.md) | Contact wiring, Cerbo GX (wired and WiFi), timing, how several automatic sources share a run |
+| [Bevrlink install](Documentation/install-guide-bevrlink.md) | Parts, wiring, testing |
+| [Generator profile review](Documentation/generator-profile-review.md) | Researched models and their relay mappings |
 
-See the [Documentation](Documentation/) folder for detailed guides:
+Developer notes are in [CLAUDE.md](CLAUDE.md). After editing [`wiring-profiles.json`](Documentation/wiring-profiles.json), run `python3 scripts/embed_wiring_data.py` so the firmware's built-in copy matches.
 
-- **Installation**: Hardware wiring and first-time setup
-- **Battery Monitoring**: INA3221 setup and wiring
-- **External Control**: CerboGX/Victron integration
-- **Dashboard**: Controller access, profile setup, and troubleshooting
+## Safety
 
-## Development
-
-This project uses [ESPHome](https://esphome.io/) for configuration and deployment.
+This project starts an engine automatically. Run generators only outdoors, away from windows, and with a working CO alarm. Use only the board's isolated relay contacts on generator circuits, and verify every connection with a meter before powering up. Test manual operation, the stop path and run detection before enabling automatic starts. You take on all responsibility for installing and using it.
 
 ## License
 
-This project is provided as-is for personal use.
-
-## Safety Warning
-
-⚠️ This system controls a gasoline-powered generator. Ensure proper ventilation, never operate indoors, and follow all manufacturer safety guidelines. Test thoroughly before relying on automated control.
+Provided as-is for personal use.
