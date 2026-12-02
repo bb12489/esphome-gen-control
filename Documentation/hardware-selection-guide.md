@@ -327,8 +327,7 @@ All other functionality (relays, sensors, logic) is identical.
 2. INA3221 R010 Module: (same as Bevrlink)
 
 3. Design Files:
-   - See `(unpublished PCB design notes)` for complete specifications
-   - KiCad project (to be created)
+   - KiCad project (to be created; not yet published in this repository)
 
 **Total Lead Time**: 1-2 weeks (PCB manufacturing + shipping)
 
@@ -360,7 +359,7 @@ All other functionality (relays, sensors, logic) is identical.
 3. Follow step-by-step installation guide
 
 ### If you chose Custom PCB:
-1. Read complete PCB specifications: `(unpublished PCB design notes)`
+1. Review the PCB overview in the [custom PCB install guide](install-guide-custom-pcb.md)
 2. Decide on power options (Battery only, +USB-C PD, +PoE, or Fully Loaded)
 3. (Future) Download KiCad design files
 4. Order PCBs from JLCPCB/PCBWay

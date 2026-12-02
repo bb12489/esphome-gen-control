@@ -16,7 +16,7 @@ This guide will be completed once the custom PCB design is finalized. The PCB de
 - ⏳ Manufacturing files (pending)
 - ⏳ Prototype testing (pending)
 
-**Design Files**: See `(unpublished PCB design notes)` for complete PCB specifications.
+**Design Files**: PCB design files (KiCad) are not yet published in this repository.
 
 ---
 
@@ -431,7 +431,7 @@ Select the **Predator 5000** profile for the wiring in this guide. See the [dash
 - **Battery Monitoring**: `battery-monitoring-guide.md`
 - **External Control**: `external-control-guide.md`
 - **Dashboard Setup**: `dashboard-setup-guide.md`
-- **PCB Design Specs**: `(unpublished PCB design notes)`
+- **PCB Design Specs**: Not yet published in this repository
 
 ---
 

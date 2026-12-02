@@ -56,7 +56,7 @@ See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for prof
 
 ## Documentation
 
-Open [the interactive wiring guide](Documentation/wiring-guide.html) in a browser from your checkout. Choose your generator to trace each relay contact, or use **Propose a wiring profile** to prepare a GitHub issue. The guide runs offline; opening references and submitting an issue require internet access.
+The controller's dashboard includes a **Wiring guide** tab (`http://<controller-ip>/#wiring`). You can also open [the same guide](Documentation/wiring-guide.html) from a checkout before the controller is powered. Choose your generator to trace each relay contact, or use **Propose a wiring profile** to prepare a GitHub issue. Generator profiles live in [`Documentation/wiring-profiles.json`](Documentation/wiring-profiles.json). When online, the guide syncs them from GitHub `main`, so new profiles appear without reflashing. Offline, it uses the copy built into the firmware.
 
 See the [Documentation](Documentation/) folder for detailed guides:
 

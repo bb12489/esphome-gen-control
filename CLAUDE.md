@@ -72,7 +72,7 @@ This project supports **two hardware platforms** with identical firmware functio
 - GPIO expansion headers for custom features
 - Optional USB-C PD for bench testing
 
-**Design Files**: See `(unpublished PCB design notes)` for complete PCB specifications
+**Design Files**: PCB design files (KiCad) are not yet published in this repository.
 
 ### Hardware Comparison
 
@@ -184,7 +184,7 @@ The persistent **Relay Profile** select (index stored in `relay_profile_index`, 
 | 2 | Momentary start and stop | K1 pulse start, K2 pulse stop (`Relay Pulse Duration`) |
 | 3 | Key switch (ignition + crank) | K2+K3 held while running, optional K4 preheat (`Key Switch Preheat Time`), K1 cranks until run confirmed or `Key Switch Crank Time` |
 
-Profile and timing changes are rejected unless `relay_settings_idle` holds (fresh stopped feedback, all relays off, no external request). Per-model wiring is in `Documentation/wiring-guide.html`.
+Profile and timing changes are rejected unless `relay_settings_idle` holds (fresh stopped feedback, all relays off, no external request). Per-model wiring data is in `Documentation/wiring-profiles.json` (schema 1). The dashboard's Wiring guide tab syncs it from GitHub `main`, and `Documentation/wiring-guide.html` loads the same dashboard script in guide-only mode. After editing the JSON, run `python3 scripts/embed_wiring_data.py` to refresh the built-in fallback in `esphome/ui/dashboard.js` (`--check` verifies it).
 
 ### External Control Integration
 

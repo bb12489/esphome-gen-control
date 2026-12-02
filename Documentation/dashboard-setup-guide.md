@@ -9,7 +9,7 @@ The supplied firmware serves the dashboard directly from the controller. It work
 3. On a device connected to the controller’s network, open `http://<controller-ip>/`. For example, use `http://192.168.1.100/` if that is the assigned address.
 4. Check that the dashboard shows **Connected**, the current generator status, and live readings. Bookmark the address for quick access. A router DHCP reservation can keep the address stable.
 
-The dashboard shows the starter battery, generator output, runtime, and controller status. Use the main controls to start or stop the generator. Eco Throttle is available for a running Predator 5000. Use the maintenance controls to review service counters and reset reminders. After issuing a command, check live state to confirm the result.
+The dashboard shows the starter battery, generator output, runtime, and controller status. Use the main controls to start or stop the generator. Eco Throttle is available for a running Predator 5000. Use the maintenance controls to review service counters and reset reminders. After issuing a command, check live state to confirm the result. The theme follows the device's light or dark setting; use the button next to the connection indicator to switch between system, light, and dark. The browser remembers the choice.
 
 ## Set the generator profile
 
@@ -42,6 +42,8 @@ Kohler specifies at least two minutes of unloaded operation for cooldown when us
 
 ## Updating the dashboard
 
-The ESPHome configuration embeds the JavaScript and CSS from `esphome/ui/`. Recompile and upload the firmware after editing these files. The embedded dashboard receives state from `/events` and sends commands to same-origin ESPHome HTTP endpoints.
+The ESPHome configuration embeds the JavaScript and CSS from `esphome/ui/`. Recompile and upload the firmware after editing these files.
+
+The **Wiring guide** tab reads generator profiles from [`wiring-profiles.json`](wiring-profiles.json). When the guide opens, your browser fetches the latest copy from the repository's `main` branch on GitHub. It checks the data and caches it, so profile changes appear without a firmware update. If GitHub can't be reached, the guide shows the last synced copy or the one built into the firmware, and the status line says which. The controller itself never contacts GitHub. After editing the JSON, run `python3 scripts/embed_wiring_data.py` so the next firmware build includes the update. The embedded dashboard receives state from `/events` and sends commands to same-origin ESPHome HTTP endpoints.
 
 Keep the controller on a trusted network. The supplied web server configuration allows browser access from devices that can reach it. For remote access, use a VPN or Home Assistant and keep the controller’s HTTP port off the public internet.

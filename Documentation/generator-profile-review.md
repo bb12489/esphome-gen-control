@@ -26,7 +26,7 @@ Every Third-party sheet labels which controller relay contact each generator wir
 | Yamaha EF4500iSDE p. 334 | Key switch | K1 13/14 (B+–ST) → K1; K2's B+ to ON pilot relay → K3; K2 15/16 (shutdown-relay coils) → K2 | Key switch preset |
 | Kubota GL11000 p. 221 | Full controller | Glow 20/21 → K4; crank 22/23 → K1; ignition 24/25 → K3 (all commons to terminal 30) | Key switch preset with K4 preheat |
 
-The interactive [wiring guide](wiring-guide.html) shows each of these as a step-by-step relay procedure with harness colors.
+The interactive [wiring guide](wiring-guide.html) (also the dashboard's **Wiring guide** tab) shows each of these as a step-by-step relay procedure with harness colors.
 
 K numbers below refer to **our board**. The assignments in this table are design proposals. The existing momentary profile applies one fixed pulse length to both outputs. A diagram showing separate start and stop contacts alone does not establish that one short pulse is sufficient.
 

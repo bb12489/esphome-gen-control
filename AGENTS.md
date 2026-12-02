@@ -14,4 +14,5 @@ Astra coordinates work in this repository. When the user asks to dispatch tasks 
 ## Dashboard
 
 - The controller serves the dashboard at its HTTP root using the JavaScript and CSS in `esphome/ui/`. Recompile and upload the firmware to deploy changes to either asset.
+- Wiring profiles live in `Documentation/wiring-profiles.json`. The dashboard syncs them from GitHub `main` in the viewer's browser and falls back to a built-in copy. After editing the JSON, run `python3 scripts/embed_wiring_data.py`; `--check` must pass before committing. Keep the schema backward compatible or bump `schema`, since deployed controllers validate synced data against the schema they shipped with.
 - The embedded dashboard receives same-origin state updates from `/events` and sends commands through ESPHome HTTP endpoints. Keep assets local and verify entity names and command paths when changing an exposed firmware entity.
