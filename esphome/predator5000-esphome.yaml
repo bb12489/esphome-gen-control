@@ -26,9 +26,8 @@ substitutions:
   lockout_active: "(id(failed_start_lockout_time) != 0 && millis() - id(failed_start_lockout_time) < id(failed_start_lockout_minutes).state * 60000)"
   # Activity log: newest events first, shown in four text sensors of five events each.
   event_max: "20"
-  # Absolute time stored with each event. Replace with the epoch of a time component once one is added, for example
-  # (id(sntp_time).now().is_valid() ? id(sntp_time).now().timestamp : 0u). 0 means the clock was unknown.
-  event_epoch_now: "0u"
+  # Absolute time stored with each event: the controller clock when it is valid, else 0 (clock unknown).
+  event_epoch_now: "(id(sntp_time).now().is_valid() ? static_cast<uint32_t>(id(sntp_time).now().timestamp) : 0u)"
   # --- Battery charge run (starter battery, INA3221 channel 2) ---
   # Missing, NaN or below 1 V counts as an invalid reading and never starts the generator.
   charge_battery_valid: "(id(battery_voltage).has_state() && std::isfinite(id(battery_voltage).state) && id(battery_voltage).state >= 1.0f)"
@@ -40,10 +39,21 @@ substitutions:
   # Local time zone for schedules and quiet hours: an IANA name ("America/Denver") or a POSIX TZ string.
   timezone: "UTC"
   clock_valid: "id(sntp_time).now().is_valid()"
-  # Automatic starts from battery charge run, schedules and exercise are blocked while the clock is unknown
-  # or during quiet hours. The external contact is only blocked when "Quiet Hours Also Block Solar Auto-Start" is on.
-  quiet_auto_blocked: "(!${clock_valid} || id(quiet_hours_active).state)"
+  # The battery charge run, schedules and the exercise run are held back during quiet hours, and also while the
+  # clock is unknown if Quiet Hours is switched on (the window cannot be checked). With Quiet Hours off the
+  # battery run needs no clock. Schedules and the exercise run never start without a clock (schedule_tick).
+  quiet_auto_blocked: "(id(quiet_hours_active).state || (id(quiet_hours).state && !${clock_valid}))"
+  # The GPIO15 contact and the Cerbo link are only blocked when "Quiet Hours Also Block Solar Auto-Start" is on,
+  # and only while the clock confirms quiet hours (an unknown clock never blocks them).
   quiet_solar_blocked: "(id(quiet_hours_active).state && id(quiet_solar_block).state)"
+  # Run arbitration. Evaluated inside a lambda that has a std::string `source` (the source that wants to stop):
+  # true while any OTHER automatic source still needs the generator. Source phrases are lower case:
+  # "external contact", "battery charge", "schedule", "exercise run", "cerbo" (the link-lost stop is "cerbo link lost").
+  run_held_by_other: >-
+    ((source != "external contact" && ${contact_closed} && id(contact_confirmed)) ||
+     (source.rfind("cerbo", 0) != 0 && id(cerbo_holding)) ||
+     (source != "battery charge" && id(charge_run_active)) ||
+     (source != "schedule" && source != "exercise run" && id(sched_holds_run)))
 
 # Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT). Broker settings are the cerbo_* substitutions in the file.
 packages:
@@ -331,6 +341,12 @@ globals:
     type: uint32_t
     initial_value: '0'
 
+  # A source released its run while another source still needs the generator. auto_start_tick turns this
+  # into a normal pending stop (minimum run and cooldown) as soon as nobody else holds the run.
+  - id: auto_stop_deferred
+    type: bool
+    initial_value: 'false'
+
   # Who requested the stop that auto_start_tick will perform.
   - id: auto_stop_source
     type: std::string
@@ -439,7 +455,7 @@ globals:
     initial_value: 'false'
 
   # Why a due run is held back: 0 none, 1 battery too low to start, 2 six-hour limit,
-  # 3 startup delay or lockout, 4 invalid reading, 5 travel mode (INTEGRATION(task2)).
+  # 3 startup delay or lockout, 4 invalid reading, 5 travel mode, 6 quiet hours.
   - id: charge_block_code
     type: uint8_t
     initial_value: '0'
@@ -1474,11 +1490,11 @@ script:
     parameters:
       source: string
     then:
-      - lambda: 'id(auto_stop_pending) = false;'
       - logger.log:
           format: "Automatic start requested by %s"
           args: ['source.c_str()']
       # Travel / storage mode blocks every automatic source; manual starts never come through here.
+      # A blocked request leaves a pending automatic stop alone.
       - if:
           condition:
             lambda: 'return ${travel_on};'
@@ -1486,39 +1502,56 @@ script:
             - logger.log: "Automatic start blocked - travel mode is on"
             - script.execute:
                 id: log_event
-                msg: !lambda 'return "Auto-start blocked: travel mode (" + source + ")";'
+                msg: !lambda 'return "Blocked by travel mode: " + source;'
           else:
             - if:
                 condition:
-                  lambda: 'return !(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting);'
+                  # Backstop: the callers check quiet hours first and log their own reason.
+                  lambda: |-
+                    const bool solar = source == "external contact" || source.rfind("cerbo", 0) == 0;
+                    return solar ? ${quiet_solar_blocked} : ${quiet_auto_blocked};
                 then:
-                  # start_generator_button copies this into start_source once its guards pass.
-                  - lambda: 'id(next_start_source) = source;'
-                  - button.press: start_generator_button
-                  - lambda: 'id(next_start_source) = "manual";'
+                  - logger.log: "Automatic start blocked - quiet hours"
+                  - script.execute:
+                      id: log_event
+                      msg: !lambda 'return "Blocked by quiet hours: " + source;'
+                else:
+                  # A new request means a source needs the run: drop any pending or deferred automatic stop.
+                  - lambda: |-
+                      id(auto_stop_pending) = false;
+                      id(auto_stop_deferred) = false;
+                  - if:
+                      condition:
+                        lambda: 'return !(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting);'
+                      then:
+                        # start_generator_button copies this into start_source once its guards pass.
+                        - lambda: 'id(next_start_source) = source;'
+                        - button.press: start_generator_button
+                        - lambda: 'id(next_start_source) = "manual";'
 
+  # Arbitration: a stop requested by one source is held back while another source still needs the run
+  # (see run_held_by_other). The release is remembered (auto_stop_deferred) and auto_start_tick performs it
+  # once nobody else holds the run, so the generator stops only after every source has released.
   - id: auto_stop_request
     mode: single
     parameters:
       source: string
     then:
-      - if:
-          condition:
-            # Arbitration (Cerbo Link and wired contact): a stop from one source is ignored while the other
-            # still asks for a run, so the generator stops only when both have released.
-            lambda: |-
-              if (!${generator_active} || id(shutdown_generator).is_running() || id(auto_stop_pending)) return false;
-              if (source.rfind("Cerbo", 0) == 0 && ${contact_closed} && id(contact_confirmed)) return false;
-              if (source == "Auto-Start Contact" && id(cerbo_holding)) return false;
-              return true;
-          then:
-            - logger.log:
-                format: "Automatic stop requested by %s - applying minimum run and cooldown"
-                args: ['source.c_str()']
-            - lambda: |-
-                id(auto_stop_pending) = true;
-                id(auto_stop_request_ms) = millis();
-                id(auto_stop_source) = source;
+      - lambda: |-
+          if (!${generator_active} || id(shutdown_generator).is_running() || id(auto_stop_pending)) return;
+          if (${run_held_by_other}) {
+            if (!id(auto_stop_deferred) || id(auto_stop_source) != source) {
+              ESP_LOGI("auto_stop", "Automatic stop by %s waits: another source still needs the generator", source.c_str());
+            }
+            id(auto_stop_deferred) = true;
+            id(auto_stop_source) = source;
+            return;
+          }
+          ESP_LOGI("auto_stop", "Automatic stop requested by %s - applying minimum run and cooldown", source.c_str());
+          id(auto_stop_deferred) = false;
+          id(auto_stop_pending) = true;
+          id(auto_stop_request_ms) = millis();
+          id(auto_stop_source) = source;
 
   # Runs every second: contact steady times, then pending automatic stops.
   - id: auto_start_tick
@@ -1555,7 +1588,6 @@ script:
           condition:
             lambda: |-
               return !${contact_closed} && id(contact_confirmed) && !id(auto_stop_pending) &&
-                     !id(charge_run_active) &&  // a battery charge run keeps the generator until its run time ends
                      !id(shutdown_generator).is_running() && millis() - id(contact_since_ms) >= ${auto_steady_ms};
           then:
             - if:
@@ -1566,14 +1598,34 @@ script:
             - script.execute:
                 id: auto_stop_request
                 source: "external contact"
-      # Drop a pending stop if the generator was already stopped (manual stop, shutdown, failure).
+      # Drop a pending or deferred stop if the generator was already stopped (manual stop, shutdown, failure).
       - if:
           condition:
-            lambda: 'return id(auto_stop_pending) && (!${generator_active} || id(shutdown_generator).is_running());'
+            lambda: |-
+              return (id(auto_stop_pending) || id(auto_stop_deferred)) && (!${generator_active} || id(shutdown_generator).is_running());
           then:
             - lambda: |-
                 id(auto_stop_pending) = false;
+                id(auto_stop_deferred) = false;
                 id(contact_confirmed) = false;
+      # Another source needs the run again (or still): a pending stop turns back into a deferred release.
+      - lambda: |-
+          const std::string &source = id(auto_stop_source);
+          if (id(auto_stop_pending) && ${run_held_by_other}) {
+            id(auto_stop_pending) = false;
+            id(auto_stop_deferred) = true;
+          }
+      # The deferred release goes ahead once nobody else holds the run.
+      - if:
+          condition:
+            lambda: |-
+              const std::string &source = id(auto_stop_source);
+              return id(auto_stop_deferred) && !id(auto_stop_pending) && ${generator_active} &&
+                     !id(shutdown_generator).is_running() && !(${run_held_by_other});
+          then:
+            - script.execute:
+                id: auto_stop_request
+                source: !lambda 'return id(auto_stop_source);'
       # Minimum run counts from confirmed running; cooldown starts once both it and the request are done.
       - if:
           condition:
@@ -1643,7 +1695,7 @@ script:
               : id(event_msgs)[count - 1] + " (" + age(id(event_ms)[count - 1], true) + ")";
           if (!id(activity_latest).has_state() || id(activity_latest).state != latest) id(activity_latest).publish_state(latest);
 
-  # --- Battery charge run (source "Battery charge") ---
+  # --- Battery charge run (source "battery charge") ---
   # Arbitration with the Auto-Start Contact: the first source to ask starts the generator. When the
   # run time ends: contact confirmed closed -> hand over (no stop, the contact stops it when it
   # opens); contact closed but not yet steady -> wait; contact open -> auto_stop_request.
@@ -1669,7 +1721,7 @@ script:
               if (id(shutdown_generator).is_running() || now - id(charge_request_ms) > 3000u) {
                 id(charge_run_active) = false;
                 ESP_LOGI(TAG, "Battery charge run ended (generator stopped)");
-                // INTEGRATION(task2): activity log / run summary: charge run ended early (stopped or failed).
+                id(log_event).execute(std::string("Battery charge run ended early"));
               }
             } else if (running) {
               const bool time_up = now - id(session_start_time) >= ${charge_run_ms};
@@ -1691,7 +1743,7 @@ script:
             if (id(charge_block_code) != 4) {
               id(charge_block_code) = 4;
               ESP_LOGW(TAG, "Battery reading invalid - battery charge run will not start");
-              // INTEGRATION(task2): activity log: battery charge blocked, invalid reading.
+              id(log_event).execute(std::string("Battery reading invalid, no charge run"));
             }
           } else if (id(battery_voltage).state >= id(charge_start_voltage).state) {
             id(charge_low_active) = false;
@@ -1709,16 +1761,23 @@ script:
               else if (!id(startup_delay_complete) ||
                        (id(failed_start_lockout_time) != 0 &&
                         now - id(failed_start_lockout_time) < id(failed_start_lockout_minutes).state * 60000.0f)) block = 3;
-              // INTEGRATION(task2): travel mode must set block = 5 here so the run is held back and logged.
+              else if (${travel_on}) block = 5;
+              else if (${quiet_auto_blocked}) block = 6;
               if (block != id(charge_block_code)) {
                 id(charge_block_code) = block;
                 if (block == 1) {
                   ESP_LOGW(TAG, "Battery too low to start (%.2f V) - battery charge run not attempted", id(battery_voltage).state);
-                  // INTEGRATION(task2): activity log: "battery too low to start".
+                  char text[48];
+                  snprintf(text, sizeof(text), "Battery too low to start (%.1f V)", id(battery_voltage).state);
+                  id(log_event).execute(std::string(text));
                 } else if (block == 2) {
                   ESP_LOGI(TAG, "Battery charge run held back by the 6-hour limit");
                 } else if (block == 5) {
                   ESP_LOGI(TAG, "Battery charge run blocked by travel mode");
+                  id(log_event).execute(std::string("Battery charge blocked: travel mode"));
+                } else if (block == 6) {
+                  ESP_LOGI(TAG, "Battery charge run held back by quiet hours");
+                  id(log_event).execute(std::string("Battery charge held: quiet hours"));
                 }
               }
               if (block == 0) {
@@ -1736,28 +1795,38 @@ script:
             lambda: 'return id(charge_action) == 1;'
           then:
             - logger.log: "Battery charge run: starter battery low, requesting start"
-            # INTEGRATION(task2): activity log / run summary: start source "Battery charge".
+            - script.execute:
+                id: log_event
+                msg: !lambda |-
+                  char text[44];
+                  snprintf(text, sizeof(text), "Battery low (%.1f V): charge run", id(battery_voltage).state);
+                  return std::string(text);
             - script.execute:
                 id: auto_start_request
-                source: "Battery charge"
+                source: "battery charge"
       - if:
           condition:
             lambda: 'return id(charge_action) == 2;'
           then:
-            - lambda: |-
-                id(charge_run_active) = false;
-                id(charge_stopping) = true;
+            - lambda: 'id(charge_run_active) = false;'
             - logger.log: "Battery charge run time complete - requesting stop"
-            # INTEGRATION(task2): run summary: battery charge run completed normally.
+            - script.execute:
+                id: log_event
+                msg: "Battery charge run complete"
             - script.execute:
                 id: auto_stop_request
-                source: "Battery charge"
+                source: "battery charge"
+            # Shown as "stopping" only if the stop is not waiting for another source.
+            - lambda: 'id(charge_stopping) = id(auto_stop_pending);'
       - if:
           condition:
             lambda: 'return id(charge_action) == 3;'
           then:
             - lambda: 'id(charge_run_active) = false;'
             - logger.log: "Battery charge run time complete - handed over to the Auto-Start Contact, not stopping"
+            - script.execute:
+                id: log_event
+                msg: "Charge run handed to the contact"
 
   # --- Schedules, exercise run and quiet hours (Task 5) ---
   # Runs every second. Does nothing at all while the clock is not valid (no NTP/Home Assistant sync yet), so
@@ -1782,12 +1851,12 @@ script:
           auto slot_mask = [](size_t i) -> uint32_t { return i == 0 ? 0x7Fu : i == 1 ? 0x1Fu : i == 2 ? 0x60u : (1u << (i - 3)); };
           struct Src { const char *src; const char *label; bool enabled; uint32_t mask; int start; uint32_t dur; bool once; };
           const Src srcs[3] = {
-            {"Exercise", "Exercise run", id(exercise_run).state, 1u << id(exercise_day).active_index().value_or(5),
+            {"exercise run", "Exercise run", id(exercise_run).state, 1u << id(exercise_day).active_index().value_or(5),
              id(exercise_time).hour * 60 + id(exercise_time).minute, static_cast<uint32_t>(id(exercise_duration).state), false},
-            {"Schedule", "Schedule 1", id(schedule1_enabled).state, slot_mask(id(schedule1_days).active_index().value_or(0)),
+            {"schedule", "Schedule 1", id(schedule1_enabled).state, slot_mask(id(schedule1_days).active_index().value_or(0)),
              id(schedule1_time).hour * 60 + id(schedule1_time).minute, static_cast<uint32_t>(id(schedule1_duration).state),
              id(schedule1_repeat).active_index().value_or(0) == 1},
-            {"Schedule", "Schedule 2", id(schedule2_enabled).state, slot_mask(id(schedule2_days).active_index().value_or(0)),
+            {"schedule", "Schedule 2", id(schedule2_enabled).state, slot_mask(id(schedule2_days).active_index().value_or(0)),
              id(schedule2_time).hour * 60 + id(schedule2_time).minute, static_cast<uint32_t>(id(schedule2_duration).state),
              id(schedule2_repeat).active_index().value_or(0) == 1},
           };
@@ -1808,25 +1877,31 @@ script:
             if (!id(startup_delay_complete) || !${output_feedback_fresh}) continue;
             id(sched_fired)[i] = key;
             const char *skip = nullptr;
-            if (${quiet_auto_blocked}) {
+            if (${travel_on}) {
+              skip = "travel mode";
+            } else if (${quiet_auto_blocked}) {
               skip = "quiet hours";
-            }
-            // INTEGRATION(task2): Travel Mode must also set skip = "travel mode" here.
-            else if (i == 0 && id(exercise_last_long_run) != 0 && ts >= id(exercise_last_long_run) &&
+            } else if (i == 0 && id(exercise_last_long_run) != 0 && ts >= id(exercise_last_long_run) &&
                      ts - id(exercise_last_long_run) < 7u * 86400u) {
-              skip = "ran for the exercise duration in the last 7 days";
+              skip = "ran in the last 7 days";
             }
             if (s.once) {
               // A "Once" slot is used up by this occurrence, whether it ran or was skipped.
               if (i == 1) id(schedule1_enabled).turn_off(); else id(schedule2_enabled).turn_off();
             }
             if (skip != nullptr) {
-              // INTEGRATION(task2): activity log entry "<label> skipped: <skip>".
               ESP_LOGI("schedule", "%s skipped: %s", s.label, skip);
+              char text[48];
+              snprintf(text, sizeof(text), "%s skipped: %s", s.label, skip);
+              id(log_event).execute(std::string(text));
               continue;
             }
             ESP_LOGI("schedule", "%s due - requesting a %u min run", s.label, (unsigned) s.dur);
-            // INTEGRATION(task2): record the start source (s.src, s.label) for Run Summary and the activity log.
+            {
+              char text[48];
+              snprintf(text, sizeof(text), "%s due: %u min run", s.label, (unsigned) s.dur);
+              id(log_event).execute(std::string(text));
+            }
             if (!id(sched_holds_run)) id(sched_owns_run) = !${generator_active};
             id(sched_until)[i] = ts + s.dur * 60u;
             id(sched_holds_run) = true;
@@ -1836,18 +1911,20 @@ script:
           // 2. End runs whose time is up. Stop only a run this logic started, and not while the contact still wants it.
           bool holds = false;
           bool ended = false;
+          const char *end_src = "schedule";
           for (int i = 0; i < 3; i++) {
             if (id(sched_until)[i] == 0) continue;
             if (ts < id(sched_until)[i]) holds = true;
-            else { id(sched_until)[i] = 0; ended = true; }
+            else { id(sched_until)[i] = 0; ended = true; end_src = srcs[i].src; }
           }
           id(sched_holds_run) = holds;
           if (ended && !holds) {
-            // INTEGRATION(task3): do not stop here while a battery charge run still needs the generator.
-            const bool contact_needs = ${contact_closed} && id(contact_confirmed);
-            if (id(sched_owns_run) && !contact_needs) {
+            // Other sources (contact, Cerbo, battery charge) may still need the run: auto_stop_request
+            // then defers this stop until they have released.
+            if (id(sched_owns_run)) {
               ESP_LOGI("schedule", "Scheduled run time is up - requesting automatic stop");
-              id(auto_stop_request).execute(std::string("Schedule"));
+              id(log_event).execute(std::string("Scheduled run time is up"));
+              id(auto_stop_request).execute(std::string(end_src));
             }
             id(sched_owns_run) = false;
           }
@@ -2118,6 +2195,8 @@ text_sensor:
         const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
         return {"Battery charge run, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
       }
+      // A source released its run but another one still needs the generator.
+      if (id(auto_stop_deferred) && ${generator_active}) return {"Stop waiting for another source to release"};
       if (id(auto_stop_pending)) {
         if (!running) return {"Stopping"};
         const int64_t run_ms = static_cast<int64_t>(now - id(session_start_time));
@@ -2134,6 +2213,7 @@ text_sensor:
         if (id(cerbo_stale_since_ms) != 0) return {"Cerbo link lost, holding run"};
         return {running ? "Cerbo relay closed, generator running" : "Cerbo relay closed, starting"};
       }
+      if (id(sched_holds_run) && ${generator_active}) return {"Scheduled run in progress"};
       const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
       const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
       if (${contact_closed}) {
@@ -2177,6 +2257,7 @@ text_sensor:
           }
           case 3: return {"Waiting for startup delay or lockout"};
           case 5: return {"Blocked by travel mode"};
+          case 6: return {"Held back by quiet hours"};
           default: break;
         }
         const int64_t left = static_cast<int64_t>(${charge_delay_ms}) - static_cast<int64_t>(now - id(charge_low_since_ms));
@@ -2204,7 +2285,6 @@ text_sensor:
       if (!${clock_valid}) return {"Not set"};
       return {id(time_source) == 2 ? "Home Assistant" : "NTP"};
 
-  # INTEGRATION(task2): fold this reason into the Auto-Start Armed indicator ("quiet hours until 07:00").
   - platform: template
     name: "Schedule Status"
     id: schedule_status
@@ -2316,6 +2396,14 @@ text_sensor:
         text = "Lockout " + std::to_string(static_cast<int>((left_ms + 59999.0f) / 60000.0f)) + " min";
       } else if (!${feedback_healthy}) {
         text = "Feedback lost";
+      } else if (id(quiet_hours_active).state) {
+        // Armed stays on unless the contact and Cerbo are blocked too; the note says what is held back.
+        char buf[40];
+        snprintf(buf, sizeof(buf), "Quiet hours until %02d:%02d", id(quiet_end).hour, id(quiet_end).minute);
+        text = buf;
+      } else if (!${clock_valid} && (id(quiet_hours).state || id(exercise_run).state ||
+                                      id(schedule1_enabled).state || id(schedule2_enabled).state)) {
+        text = "Clock not set — schedules paused";
       }
       if (text == last) return {};
       last = text;
@@ -2644,7 +2732,8 @@ binary_sensor:
     name: "Auto-Start Armed"
     id: auto_start_armed
     icon: "mdi:shield-check"
-    lambda: 'return id(startup_delay_complete) && !${travel_on} && !(${lockout_active}) && ${feedback_healthy};'
+    # Quiet hours only turn this off when they block the contact and the Cerbo link too (solar block switch on).
+    lambda: 'return id(startup_delay_complete) && !${travel_on} && !(${lockout_active}) && ${feedback_healthy} && !${quiet_solar_blocked};'
 
   # Shutdown warning (5 min before auto-shutdown)
   - platform: template
@@ -2682,7 +2771,11 @@ binary_sensor:
         - logger.log: "Auto-start contact closed"
         - lambda: |-
             id(contact_since_ms) = millis();
-            id(auto_stop_pending) = false;  // Re-closing cancels a pending stop
+            // Re-closing cancels the contact's own pending or deferred stop (another source's stop is untouched).
+            if (id(contact_confirmed) && id(auto_stop_source) == "external contact") {
+              id(auto_stop_pending) = false;
+              id(auto_stop_deferred) = false;
+            }
             id(travel_block_logged) = false;
     on_release:
       then:

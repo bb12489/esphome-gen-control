@@ -326,7 +326,8 @@ function renderArmed() {
   const reason = hero.reason && hero.reason !== 'Armed' ? hero.reason.toLowerCase() : '';
   chip.hidden = false;
   chip.dataset.tone = on ? 'ok' : 'warn';
-  chip.textContent = on ? 'Auto-start ARMED' : 'Auto-start off' + (reason ? ': ' + reason : '');
+  // Armed can carry a note: quiet hours hold back the battery, schedule and exercise runs, or the clock is not set.
+  chip.textContent = on ? 'Auto-start ARMED' + (reason ? ' · ' + reason : '') : 'Auto-start off' + (reason ? ': ' + reason : '');
 }
 function relativeAge(code) {
   const match = /^(\d+)([mhd])$/.exec(code);

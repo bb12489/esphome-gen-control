@@ -9,7 +9,8 @@
 #   R/<portalId>/keepalive                  read request; empty payload republishes all topics.
 #                                           The Cerbo stops publishing after 60 s without one.
 # Rules (fail-safe):
-#   fresh relay CLOSED -> auto_start_request("Cerbo");  fresh relay OPEN -> auto_stop_request("Cerbo")
+#   fresh relay CLOSED -> auto_start_request("cerbo");  fresh relay OPEN -> auto_stop_request("cerbo")
+#   travel mode (and quiet hours when they also block solar) hold a closure back; it starts when the block ends
 #   connection or data lost while running from a Cerbo request -> keep running 10 min, then stop
 #   connection lost / stale / unknown / unparsable data never starts the generator
 
@@ -81,8 +82,13 @@ globals:
     type: bool
     initial_value: 'false'
 
-  # The Cerbo is still asking for a run. Used for arbitration with the GPIO15 contact.
+  # The Cerbo is still asking for a run. Used for arbitration with the other automatic sources.
   - id: cerbo_holding
+    type: bool
+    initial_value: 'false'
+
+  # A held-back closure (travel mode or quiet hours) was logged; cleared when the relay opens or the block ends.
+  - id: cerbo_block_logged
     type: bool
     initial_value: 'false'
 
@@ -139,30 +145,45 @@ script:
                 then:
                   - script.execute:
                       id: auto_stop_request
-                      source: "Cerbo"
+                      source: "cerbo"
             - lambda: |-
                 id(cerbo_holding) = false;
                 id(cerbo_confirmed) = false;
                 id(cerbo_stale_since_ms) = 0;
-      # Fresh CLOSED: one automatic start request per closure.
+      # Fresh CLOSED: one automatic start request per closure. Travel mode (and quiet hours, when they also block
+      # solar auto-start) hold the closure back without latching it: it starts once the block ends while the
+      # relay is still closed, like the GPIO15 contact.
       - if:
           condition:
             lambda: |-
               return ${cerbo_fresh} && id(cerbo_relay_closed) && !id(cerbo_confirmed) &&
                      id(startup_delay_complete) && ${output_feedback_fresh};
           then:
-            # INTEGRATION(task2): travel mode and quiet hours (when set to block solar) must block this
-            # request here, and the blocked request should be logged to the activity log. Decide whether
-            # a blocked closure still latches cerbo_confirmed (no retry until the relay opens) or not.
-            # INTEGRATION(task2): record "Cerbo" as the start source for the run summary / start-source tracking.
-            - logger.log: "Cerbo relay closed - requesting automatic start"
-            - lambda: |-
-                id(cerbo_confirmed) = true;
-                id(cerbo_holding) = true;
-                id(cerbo_stale_since_ms) = 0;
-            - script.execute:
-                id: auto_start_request
-                source: "Cerbo"
+            - if:
+                condition:
+                  lambda: 'return ${travel_on} || ${quiet_solar_blocked};'
+                then:
+                  - if:
+                      condition:
+                        lambda: 'return !id(cerbo_block_logged);'
+                      then:
+                        - lambda: 'id(cerbo_block_logged) = true;'
+                        - script.execute:
+                            id: log_event
+                            msg: !lambda 'return ${travel_on} ? "Cerbo start blocked: travel mode" : "Cerbo start blocked: quiet hours";'
+                else:
+                  - logger.log: "Cerbo relay closed - requesting automatic start"
+                  - lambda: |-
+                      id(cerbo_confirmed) = true;
+                      id(cerbo_holding) = true;
+                      id(cerbo_stale_since_ms) = 0;
+                      id(cerbo_block_logged) = false;
+                  - script.execute:
+                      id: log_event
+                      msg: "Cerbo relay closed"
+                  - script.execute:
+                      id: auto_start_request
+                      source: "cerbo"
       # Fresh OPEN after a closure: request a stop (minimum run and cooldown apply).
       - if:
           condition:
@@ -174,25 +195,34 @@ script:
                 then:
                   - logger.log: "Cerbo relay opened - requesting automatic stop"
                   - script.execute:
+                      id: log_event
+                      msg: "Cerbo relay opened"
+                  - script.execute:
                       id: auto_stop_request
-                      source: "Cerbo"
+                      source: "cerbo"
             - lambda: |-
                 id(cerbo_holding) = false;
                 id(cerbo_confirmed) = false;
                 id(cerbo_stale_since_ms) = 0;
+      - lambda: 'if (${cerbo_fresh} && !id(cerbo_relay_closed)) id(cerbo_block_logged) = false;'
       # Link or data lost while holding a run: note the time, keep running up to 10 minutes, then stop.
       - if:
           condition:
             lambda: 'return id(cerbo_link).state && id(cerbo_holding) && !${cerbo_fresh} && id(cerbo_stale_since_ms) == 0;'
           then:
             - logger.log: "Cerbo link or data lost - generator keeps running for up to 10 minutes"
-            # INTEGRATION(task2): add "Cerbo link lost" to the activity log.
+            - script.execute:
+                id: log_event
+                msg: "Cerbo link lost"
             - lambda: 'id(cerbo_stale_since_ms) = std::max<uint32_t>(millis(), 1u);'
       - if:
           condition:
             lambda: 'return id(cerbo_link).state && id(cerbo_holding) && ${cerbo_fresh} && id(cerbo_stale_since_ms) != 0;'
           then:
             - logger.log: "Cerbo link recovered"
+            - script.execute:
+                id: log_event
+                msg: "Cerbo link recovered"
             - lambda: 'id(cerbo_stale_since_ms) = 0;'
       - if:
           condition:
@@ -201,10 +231,13 @@ script:
                      id(cerbo_stale_since_ms) != 0 && millis() - id(cerbo_stale_since_ms) >= ${cerbo_lost_stop_ms};
           then:
             - logger.log: "Cerbo link lost for 10 minutes - requesting automatic stop"
-            # INTEGRATION(task2): log "stopped: Cerbo link lost" to the activity log / run summary stop reason.
+            - script.execute:
+                id: log_event
+                msg: "Cerbo link-lost stop"
+            # Arbitration still applies: a closed GPIO15 contact (or another run) keeps the generator going.
             - script.execute:
                 id: auto_stop_request
-                source: "Cerbo link lost"
+                source: "cerbo link lost"
             - lambda: |-
                 id(cerbo_holding) = false;
                 id(cerbo_confirmed) = false;
