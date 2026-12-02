@@ -162,11 +162,12 @@ async function command(button, path, label, canSend = () => true, feedback = byI
 
 function createRelayRow(domain, name, path) {
   const isProfile = domain === 'select';
+  const isModel = /^generator model$/i.test(name);
   const row = element('div');
   row.className = 'relay-setting';
-  row.style.order = /^relay profile$/i.test(name) ? 0 : /^run detection source$/i.test(name) ? 1 : 2;
+  row.style.order = isModel ? -1 : /^relay profile$/i.test(name) ? 0 : /^run detection source$/i.test(name) ? 1 : 2;
   const output = element('span', 'Unknown');
-  const label = /^relay profile$/i.test(name) ? 'Active profile ' : isProfile ? 'Active source '
+  const label = isModel ? 'Active model ' : /^relay profile$/i.test(name) ? 'Active profile ' : isProfile ? 'Active source '
     : /time|duration|timeout/i.test(name) ? 'Active duration ' : 'Active value ';
   const active = element('p', label);
   active.className = 'active-value';
@@ -177,7 +178,7 @@ function createRelayRow(domain, name, path) {
   input.required = true;
   input.setAttribute('aria-label', name);
   if (!isProfile) input.type = 'number';
-  else input.append(new Option(/^relay profile$/i.test(name) ? 'Waiting for profiles' : 'Waiting for options', ''));
+  else input.append(new Option(isModel ? 'Waiting for models' : /^relay profile$/i.test(name) ? 'Waiting for profiles' : 'Waiting for options', ''));
   const save = element('button', 'Apply');
   save.setAttribute('aria-label', 'Apply ' + name);
   const feedback = element('div');
@@ -211,7 +212,7 @@ function createRelayRow(domain, name, path) {
         if (JSON.stringify(next) !== JSON.stringify(choices)) {
           const draft = input.value;
           choices = next;
-          input.replaceChildren(new Option(/^relay profile$/i.test(name) ? 'Choose a profile' : 'Choose a source', ''), ...choices.map(option => new Option(option, option)));
+          input.replaceChildren(new Option(isModel ? 'Choose a model' : /^relay profile$/i.test(name) ? 'Choose a profile' : 'Choose a source', ''), ...choices.map(option => new Option(option, option)));
           input.value = choices.includes(draft) ? draft : '';
         }
         hasMetadata = choices.length > 0;
@@ -229,6 +230,7 @@ function createRelayRow(domain, name, path) {
     const next = readValue(latest);
     if (input.value === String(confirmed ?? '') || next === null) input.value = String(next ?? '');
     confirmed = next;
+    if (isModel && confirmed !== null) followGeneratorModel(confirmed);
     const display = confirmed === null ? 'Unknown' : String(isProfile ? confirmed : latest.state ?? confirmed);
     if (output.textContent !== display) output.textContent = display;
     refresh();
@@ -455,7 +457,7 @@ function createScheduleRow(domain, name, path) {
 }
 
 function createRow(entity, domain, name, path) {
-  if ((domain === 'select' && /^(relay profile|run detection source)$/i.test(name)) ||
+  if ((domain === 'select' && /^(generator model|relay profile|run detection source)$/i.test(name)) ||
       (domain === 'number' && /^(relay pulse duration|key switch (crank|preheat) time|push-button (stop )?press time|remote run threshold|run confirmation timeout)$/i.test(name))) {
     return createRelayRow(domain, name, path);
   }
@@ -753,7 +755,16 @@ function checkWiring(data) {
   }
 }
 
-const wiring = {data: null, origin: '', syncedAt: 0, syncing: false, model: 0, step: 0, built: false, error: ''};
+const wiring = {data: null, origin: '', syncedAt: 0, syncing: false, model: 0, step: 0, built: false, error: '',
+  preferred: '', touched: false};
+
+// The guide opens on the controller's Generator Model until the user picks another one.
+function followGeneratorModel(name) {
+  if (wiring.preferred === name) return;
+  wiring.preferred = name;
+  wiring.touched = false;
+  if (wiring.built) renderWiring();
+}
 
 function loadWiringData() {
   const builtIn = checkWiring(WIRING_FALLBACK);
@@ -889,6 +900,7 @@ function buildWiringView() {
   byId('guide-model').onchange = event => {
     wiring.model = event.target.selectedIndex;
     wiring.step = 0;
+    wiring.touched = true;
     renderWiring();
   };
   byId('guide-prev').onclick = () => { wiring.step--; renderWiring(); };
@@ -935,6 +947,8 @@ function renderWiring() {
   const select = byId('guide-model');
   if (!data) return;
   const names = data.models.map(model => model.name);
+  const preferred = wiring.touched ? -1 : names.indexOf(wiring.preferred);
+  if (preferred >= 0 && preferred !== wiring.model) Object.assign(wiring, {model: preferred, step: 0});
   if ([...select.options].map(option => option.text).join('\n') !== names.join('\n')) {
     select.replaceChildren(...names.map(name => new Option(name)));
   }

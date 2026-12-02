@@ -5,6 +5,10 @@ substitutions:
   momentary_profile: "2"
   keyswitch_profile: "3"
   pushbutton_profile: "4"
+  # Generator Model select: the relay profile of each option, in option order (keep both in step).
+  # The last option, "Other (choose Relay Profile)", keeps whatever Relay Profile is set.
+  model_profiles: "{0, 4, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3}"
+  model_other: "12"
   # Run detection source (Run Detection Source select). Indices are persisted; keep the option order.
   run_source_local: "0"
   run_source_ha_number: "1"
@@ -87,6 +91,18 @@ esphome:
             id(relay_profile_index) = ${predator_profile};
           }
           id(relay_profile).publish_state(id(relay_profile_index));
+          {
+            // Unset (first boot after the update) or out of range: Predator 5000 if that profile is active,
+            // else Other. A model that no longer matches the stored profile also becomes Other.
+            static constexpr uint8_t PROFILES[] = ${model_profiles};
+            auto &model = id(generator_model_index);
+            if (model > ${model_other}) {
+              model = id(relay_profile_index) == ${predator_profile} ? 0 : ${model_other};
+            } else if (model < ${model_other} && PROFILES[model] != id(relay_profile_index)) {
+              model = ${model_other};
+            }
+            id(generator_model).publish_state(model);
+          }
           if (id(run_source_index) > ${run_source_cerbo} ||
               (id(run_source_index) != ${run_source_local} && id(relay_profile_index) == ${pushbutton_profile})) {
             id(run_source_index) = ${run_source_local};
@@ -322,6 +338,12 @@ globals:
     type: uint8_t
     restore_value: yes
     initial_value: '0'
+
+  # Generator Model select index; 255 = not chosen yet (set at boot from the relay profile).
+  - id: generator_model_index
+    type: uint8_t
+    restore_value: yes
+    initial_value: '255'
 
   - id: relay_pulse_ms
     type: uint32_t
@@ -726,6 +748,53 @@ switch:
           id(charge_block_code) = 0;
 
 select:
+  # Picking a generator sets its relay profile (and preheat 0 for the gasoline key-switch models). The names
+  # match Documentation/wiring-profiles.json, so the dashboard opens that model's wiring guide.
+  - platform: template
+    name: "Generator Model"
+    entity_category: config
+    id: generator_model
+    icon: "mdi:engine"
+    options:
+      - "Predator 5000"
+      - "Predator 10,000 / 11,500 / 13,000 / 14,500"
+      - "Multiquip DCA25SSIU4F"
+      - "Kohler 14RESA / RDC2"
+      - "WINCO ULPSS8B2W/E"
+      - "Cummins Onan HGJBB-112xA"
+      - "Honda EU3000is"
+      - "Generac GP6500E"
+      - "Champion 100165"
+      - "Honda EU7000is"
+      - "Yamaha EF4500iSDE"
+      - "Kubota GL11000-USA"
+      - "Other (choose Relay Profile)"
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: |-
+          static constexpr uint8_t PROFILES[] = ${model_profiles};
+          static_assert(sizeof(PROFILES) == ${model_other}, "model_profiles needs one entry per model");
+          const auto index = id(generator_model).index_of(x);
+          if (!index.has_value()) return;
+          if (!(${relay_settings_idle})) {
+            ESP_LOGW("relay", "Generator model change rejected - generator must be confirmed idle");
+          } else if (*index < ${model_other} && PROFILES[*index] == ${pushbutton_profile} && ${remote_feedback}) {
+            ESP_LOGW("relay", "%s uses the single push-button profile, which needs the local run sensor", x.c_str());
+          } else if (*index != id(generator_model_index)) {
+            id(generator_model_index) = *index;
+            if (*index < ${model_other}) {
+              id(relay_profile_index) = PROFILES[*index];
+              id(relay_profile).publish_state(id(relay_profile_index));
+              if (x == "Honda EU7000is" || x == "Yamaha EF4500iSDE") {
+                id(keyswitch_preheat_ms) = 0;
+                id(keyswitch_preheat_time).publish_state(0.0f);
+              }
+            }
+            id(log_event).execute(std::string("Model: ") + x);
+          }
+          id(generator_model).publish_state(id(generator_model_index));
+
   - platform: template
     name: "Relay Profile"
     entity_category: config
@@ -754,6 +823,12 @@ select:
                   }
                   id(relay_profile_index) = *index;
                   id(relay_profile).publish_state(*index);
+                  // A profile that differs from the chosen model's means a custom setup.
+                  static constexpr uint8_t PROFILES[] = ${model_profiles};
+                  if (id(generator_model_index) < ${model_other} && PROFILES[id(generator_model_index)] != *index) {
+                    id(generator_model_index) = ${model_other};
+                    id(generator_model).publish_state(${model_other});
+                  }
                 }
           else:
             - logger.log: "Relay profile change rejected - generator must be confirmed idle"

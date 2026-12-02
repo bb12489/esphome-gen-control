@@ -13,8 +13,18 @@ The dashboard shows the starter battery, generator output, runtime, and controll
 
 ## Set the generator profile
 
-1. Keep the generator stopped and release any external start request. Find **Relay Profile** under **Relay setup**.
-2. Select the profile that matches the generator’s control interface and relay wiring.
+1. Keep the generator stopped and release any external start request. Find **Generator Model** under **Relay setup**.
+2. Pick your generator and choose **Apply**. The controller sets the matching relay profile (and sets **Key Switch Preheat Time** to 0 for the Honda EU7000is and Yamaha EF4500iSDE), and the **Wiring guide** tab opens on that model.
+
+   | Generator Model | Relay profile |
+   | --- | --- |
+   | Predator 5000 | Predator 5000 |
+   | Predator 10,000 / 11,500 / 13,000 / 14,500 | Single push-button |
+   | Multiquip DCA25SSIU4F, Kohler 14RESA / RDC2, WINCO ULPSS8B2W/E | Maintained two-wire |
+   | Cummins Onan HGJBB-112xA, Honda EU3000is, Generac GP6500E, Champion 100165 | Momentary start and stop |
+   | Honda EU7000is, Yamaha EF4500iSDE, Kubota GL11000-USA | Key switch |
+
+   If your generator isn't listed, choose **Other (choose Relay Profile)** and select the **Relay Profile** that matches its control interface. Choosing a profile by hand that differs from the model's also switches the model to Other.
 
    | Profile | Relay behavior |
    | --- | --- |
@@ -24,7 +34,7 @@ The dashboard shows the starter battery, generator output, runtime, and controll
    | **Key switch (ignition + crank)** | Works like a key switch. Energizes K2 and K3 (GPIO22, COM/NO ignition) and holds them while running. It then optionally energizes K4 (GPIO23, COM/NO) for preheat and closes K1 (GPIO10, COM/NO) to crank. K1 releases when running is confirmed or after **Key Switch Crank Time**. K4 stays on during cranking and releases with K1. Stop opens every relay. For the Honda EU7000is, Yamaha EF4500iSDE and Kubota GL11000; see the [wiring guide](wiring-guide.html). |
    | **Single push-button (start/stop)** | For a generator with one toggle push-button ENGINE START/STOP and an automatic choke. K1 (GPIO10, COM/NO) is wired across the button, and the generator's main switch stays ON. Start presses K1 for **Push-Button Press Time** and waits for confirmed running, with the normal retries and failed-start lockout. Stop presses K1 for **Push-Button Stop Press Time**. See the push-button notes below. |
 
-3. Choose **Apply**, confirm the prompt, and check that **Active profile** shows the selected profile. The controller stores the selection across reboots. Changes require fresh stopped feedback, idle control sequences, de-energized relay outputs, and an inactive external start input. In the momentary profile, **Relay Pulse Duration** sets the start and stop pulse length from 100 to 2,000 ms. In the key switch profile, **Key Switch Crank Time** (1–15 s, default 5 s) limits each crank attempt and **Key Switch Preheat Time** (0–30 s, default 0 = no preheat) sets the K4 glow time before cranking. Take both from the generator manual. Run feedback is sampled every second, so cranking can continue up to about one second after the engine catches.
+3. Check that **Active model** and **Active profile** show your choice. The controller stores the selection across reboots. Changes require fresh stopped feedback, idle control sequences, de-energized relay outputs, and an inactive external start input. In the momentary profile, **Relay Pulse Duration** sets the start and stop pulse length from 100 to 2,000 ms. In the key switch profile, **Key Switch Crank Time** (1–15 s, default 5 s) limits each crank attempt and **Key Switch Preheat Time** (0–30 s, default 0 = no preheat) sets the K4 glow time before cranking. Take both from the generator manual. Run feedback is sampled every second, so cranking can continue up to about one second after the engine catches.
 4. Check the live readings before testing control. The firmware uses INA3221 channel 1 as low-voltage run feedback and channel 2 for the starter battery check. Channel 1 must read above 10 V when running and at most 10 V when stopped. A maintained relay closure is a request to run. Verify that the dashboard reports the actual running and stopped states when testing.
 
 ### Single push-button (start/stop) notes

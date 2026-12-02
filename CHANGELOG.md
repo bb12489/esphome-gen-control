@@ -6,6 +6,7 @@ Notable changes to ESP Gen Control. Earlier alpha releases are listed on the [re
 
 ### Added
 - **Embedded dashboard:** served by the controller, with light and dark themes and a phone layout. It replaces the standalone PWA.
+- **Generator Model:** pick your generator (12 models, or Other) and the controller sets its relay profile; the wiring guide opens on that model.
 - **Relay profiles:** five, selectable at runtime: Predator 5000, maintained two-wire, momentary start/stop, key switch (ignition + crank with optional preheat), and single push-button.
 - **Wiring guide:** a tab in the dashboard and a standalone page. Generator profiles live in `Documentation/wiring-profiles.json` and sync from GitHub.
 - **Solar / inverter auto-start:** contact steady time, minimum run and cooldown, plus an optional Cerbo GX link over MQTT with fail-safe rules.

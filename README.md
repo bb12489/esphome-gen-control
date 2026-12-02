@@ -1,6 +1,6 @@
 # ESP Gen Control
 
-Remote start, stop and automation for portable generators, running on a 4-channel ESP32 relay board with [ESPHome](https://esphome.io/). It was built for the **Predator 5000**, and relay profiles let it drive many other generators. It includes a self-hosted web dashboard, solar/inverter auto-start (Victron Cerbo GX, EG4, Sol-Ark and others), schedules and Home Assistant support. Nothing depends on the cloud.
+Remote start, stop and automation for portable generators, running on a 4-channel ESP32 relay board with [ESPHome](https://esphome.io/). It was built for the **Predator 5000** and supports Honda, Generac, Kohler, Cummins Onan, Champion, Yamaha and other generators: pick your model and it drives the relays to match. It includes a self-hosted web dashboard, solar/inverter auto-start (Victron Cerbo GX, EG4, Sol-Ark and others), schedules and Home Assistant support. Nothing depends on the cloud.
 
 ![Dashboard showing a running generator started by the solar contact](Documentation/images/dashboard-dark.png)
 
@@ -22,14 +22,18 @@ Remote start, stop and automation for portable generators, running on a 4-channe
   - starter battery voltage and health *(pending: needs battery-voltage sensing hardware)*;
   - hour meter;
   - oil, air filter, spark plug and carburetor reminders.
-- **Five relay profiles.**
-  - Predator 5000;
-  - maintained two-wire;
-  - momentary start/stop;
-  - key switch (ignition + crank, optional diesel preheat);
-  - single push-button.
-  You can change the profile from the dashboard without reflashing.
-- **Interactive wiring guide.** It walks you through each relay connection with wire colors, based on OEM manuals and installation drawings. Generator profiles sync from this repo, so new models appear without a firmware update.
+- **Pick your generator.** Choose your model from **Generator Model** in the dashboard and the controller drives its relays the right way, no reflashing needed:
+
+  | Generator | Relay profile |
+  |---|---|
+  | Predator 5000 | Predator 5000 *(tested)* |
+  | Predator 10,000 / 11,500 / 13,000 / 14,500 | Single push-button |
+  | Multiquip DCA25SSIU4F, Kohler 14RESA / RDC2, WINCO ULPSS8B2W/E | Maintained two-wire |
+  | Cummins Onan HGJBB-112xA, Honda EU3000is, Generac GP6500E, Champion 100165 | Momentary start and stop |
+  | Honda EU7000is, Yamaha EF4500iSDE, Kubota GL11000-USA | Key switch (ignition + crank, optional preheat) |
+
+  Not listed? Choose **Other** and pick one of the five relay profiles that matches its controls. Models other than the Predator 5000 are mapped from OEM manuals and installation drawings but not yet tested on hardware.
+- **Interactive wiring guide.** It walks you through each relay connection with wire colors, based on OEM manuals and installation drawings. Wiring guides sync from this repo, so a new model's guide appears without a firmware update (select it as **Other** with its relay profile until the next firmware adds it to the list).
 - **Local-first.** The dashboard is served by the controller itself, in light or dark mode, and fits on a phone. Home Assistant discovers every entity through ESPHome's native API, with encryption. Firmware updates install over WiFi.
 
 | | |
@@ -74,7 +78,7 @@ Default pin map (Bevrlink):
    ```
 4. **First boot.**
    - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead, using your `fallback_ap_password`.
-   - Under **Relay setup**, pick your relay profile and **Run Detection Source**.
+   - Under **Relay setup**, pick your **Generator Model** (or **Other** and a **Relay Profile**) and the **Run Detection Source**.
    - Confirm that run detection reports running and stopped correctly.
    - Test a manual start and stop before enabling any automatic source.
 
@@ -86,7 +90,7 @@ Default pin map (Bevrlink):
   - **Cerbo over WiFi:** if you built the firmware with the Cerbo package, turn on **Cerbo Link** instead. See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
   - **Manual stop:** a manual stop always takes effect immediately.
 - **Automation.** Enable **Exercise Run**, the schedules or **Quiet Hours** in the dashboard; all are off by default. **Battery Charge Run** is pending until battery-voltage sensing hardware is settled. Use **Travel / storage mode** before moving or servicing the generator. Details are in the [dashboard guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).
-- **Relay profiles.** You can change the profile only while the generator is confirmed stopped.
+- **Generator model and relay profile.** Picking a model sets its relay profile, and the wiring guide opens on that model. Either can change only while the generator is confirmed stopped.
 
   ![Relay setup panel](Documentation/images/relay-setup-light.png)
 
@@ -106,7 +110,7 @@ Default pin map (Bevrlink):
 
   ![Run detection status and source setting](Documentation/images/run-detection-dark.png)
 
-- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. Pick a generator to see each relay connection. Use **Propose a wiring profile** to send a new model as a GitHub issue. Most models besides the Predator 5000 are documented but untested on hardware.
+- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. It opens on your Generator Model; pick another to see its relay connections. Use **Propose a wiring profile** to send a new model as a GitHub issue. Most models besides the Predator 5000 are documented but untested on hardware.
 - **Home Assistant.** Add the device through the ESPHome integration with your API key. Every sensor, switch and setting appears automatically.
 
 ## Documentation
