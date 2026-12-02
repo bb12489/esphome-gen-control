@@ -128,10 +128,27 @@ Five automatic sources can start the generator. All of them start **only** throu
 - **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`), and not `quiet_solar_blocked`. Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min`, `Feedback lost`, `Quiet hours until HH:MM` (armed stays on unless the solar block is on; the note says battery/schedule/exercise are held) or `Clock not set — schedules paused` (only while quiet hours, schedules or exercise are enabled; armed stays on because the contact still works).
 - **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` stores the real timestamp from `event_epoch_now` when the clock is valid, else 0; the dashboard still shows relative ages. Every automatic source logs its events (due/skipped/blocked, low battery, too low to start, Cerbo relay closed/opened/link lost/recovered/link-lost stop, run complete).
 
+### Run Detection Source
+
+"Generator running" (`generator_running`, plus freshness via `output_voltage_valid` / `output_voltage_sample_ms` and `${output_feedback_fresh}`) can come from four sources, chosen with the persisted **Run Detection Source** select (`run_source_index`, `run_source_*` substitutions; keep the option order):
+
+| Index | Source | Fed by | Fresh while |
+|---|---|---|---|
+| 0 | Local sensor (default) | INA3221 channel 1 `on_value` (> 10 V); ignored when another source is selected | samples arrive (every 1 s) |
+| 1 | Home Assistant (numeric) | `homeassistant` sensor `ha_run_value` (`${ha_run_sensor}`) above **Remote Run Threshold** | `api::global_api_server->is_connected(true)` (a state-subscribed client) and the entity has a finite state |
+| 2 | Home Assistant (on/off) | `homeassistant` binary sensor `ha_run_flag` (`${ha_run_binary_sensor}`) | same |
+| 3 | Cerbo GX (MQTT) | `cerbo-link.yaml` writes `remote_cerbo_v` / `remote_cerbo_ms` from `N/<portalId>/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V` (a fresh `null` = 0 V); above Remote Run Threshold | `cerbo_link_up` (link on and MQTT connected) and data under 90 s old |
+
+- Remote sources are evaluated first in the 1 s interval; invalid data clears `output_voltage_valid`, so feedback reads as unknown (no starts, no setting changes, a running generator is never stopped for it).
+- `${remote_feedback}` extends the start-confirmation wait and the post-stop wait to at least **Run Confirmation Timeout** (`${remote_confirm_ms}`, default 90 s). The key-switch crank still ends at Key Switch Crank Time.
+- The single push-button profile and remote sources exclude each other: both selects refuse the combination, and boot falls back to the local sensor.
+- Changing the source needs a stopped, idle controller but not fresh feedback, so a source with no data can always be switched away from. `remote_cerbo_v`, `remote_cerbo_ms` and `cerbo_link_up` live in the main file so it compiles without the Cerbo package.
+- Text sensor "Run Detection Status" shows the source, its value and running/stopped.
+
 ### Timers and Status Text
 
-- One `interval: 1s` runs, in order: `auto_start_tick`, the output-feedback lost/restored check, `schedule_tick`, `battery_charge_tick`. `cerbo_tick` has its own 1 s interval inside the package. Keep new per-second work in that single interval.
-- Template text sensors that refresh every second (Generator Status, Auto-Start Status, Battery Charge Status, Run Summary, Auto-Start Armed Reason) publish only when their text changes (`return {}` otherwise), so dashboards and Home Assistant aren't sent repeats. Follow the same pattern for new status text.
+- One `interval: 1s` runs, in order: remote run detection, `auto_start_tick`, the output-feedback lost/restored check, `schedule_tick`, `battery_charge_tick`. `cerbo_tick` has its own 1 s interval inside the package. Keep new per-second work in that single interval.
+- Template text sensors that refresh every second (Generator Status, Auto-Start Status, Battery Charge Status, Run Summary, Auto-Start Armed Reason, Run Detection Status) publish only when their text changes (`return {}` otherwise), so dashboards and Home Assistant aren't sent repeats. Follow the same pattern for new status text.
 
 ### Hour Meter & Maintenance Tracking
 

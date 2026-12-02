@@ -56,7 +56,7 @@ Default pin map (Bevrlink):
 | K4 · Eco throttle or diesel preheat | GPIO23 |
 | Auto-start contact (to GND) | GPIO15 |
 
-> **Run detection is a work in progress.** The firmware confirms every start and stop against a run-detection input. A reliable way to sense the generator's AC or DC output from these relay boards is still being developed, so its wiring isn't documented yet. Never connect generator AC directly to the board.
+> **Run detection.** The firmware confirms every start and stop against a "generator running" signal. A reliable sensor that wires directly to these relay boards is still being developed. Until then, the controller can take that signal from **Home Assistant** (any entity, from any inverter) or directly from a **Victron Cerbo GX**; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source). Never connect generator AC directly to the board.
 
 ## Installation
 
@@ -74,7 +74,7 @@ Default pin map (Bevrlink):
    ```
 4. **First boot.**
    - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead. Change its default password in the YAML.
-   - Under **Relay setup**, pick your relay profile.
+   - Under **Relay setup**, pick your relay profile and **Run Detection Source**.
    - Confirm that run detection reports running and stopped correctly.
    - Test a manual start and stop before enabling any automatic source.
 

@@ -12,6 +12,7 @@ Notable changes to ESP Gen Control. Earlier alpha releases are listed on the [re
 - **Automation:** battery charge run, weekly exercise run, two schedule slots (NTP or Home Assistant time) and quiet hours.
 - **Status and control:** start source and Run Summary, "Auto-start armed" indicator, travel / storage mode and a 20-event activity log.
 - **Run arbitration:** when several automatic sources request the generator, it stops only after all of them have released it.
+- **Run detection source:** take the "generator running" signal from the local sensor, a Home Assistant entity (numeric or on/off) or a Victron Cerbo GX over MQTT, with Remote Run Threshold, Run Confirmation Timeout and a Run Detection Status readout.
 - MIT license.
 
 ### Changed

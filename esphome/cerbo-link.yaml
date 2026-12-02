@@ -20,6 +20,10 @@ substitutions:
   cerbo_port: "1883"
   cerbo_portal_id: "000000000000"   # VRM Portal ID: Cerbo > Settings > VRM online portal
   cerbo_relay: "0"                  # 0 or 1: the Cerbo relay set to "Generator start/stop"
+  # VE.Bus instance of the inverter/charger (Cerbo: Settings > Device list > the Multi/Quattro > Device > VRM instance).
+  cerbo_vebus_instance: "276"
+  # AC input voltage, used when Run Detection Source = Cerbo GX (MQTT).
+  cerbo_acin_topic: "N/${cerbo_portal_id}/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V"
   cerbo_state_topic: "N/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
   cerbo_keepalive_topic: "R/${cerbo_portal_id}/keepalive"
   # Keepalive every 30 s (Victron timeout is 60 s). Data older than 90 s (three missed keepalives) is stale.
@@ -42,11 +46,30 @@ mqtt:
   shutdown_message:
   log_topic:
   on_connect:
-    - lambda: 'id(cerbo_have_data) = false;'   # data from before a drop is never trusted
+    - lambda: |-
+        id(cerbo_have_data) = false;  // data from before a drop is never trusted
+        id(remote_cerbo_v) = NAN;
     - mqtt.publish:
         topic: ${cerbo_keepalive_topic}
         payload: ""
   on_message:
+    - topic: ${cerbo_acin_topic}
+      then:
+        - lambda: |-
+            // Expect {"value": 230.1}. A fresh null means no AC at the input (generator off), so it counts as 0 V.
+            const size_t key = x.find("\"value\"");
+            if (key == std::string::npos) return;
+            const size_t colon = x.find(':', key);
+            if (colon == std::string::npos) return;
+            float v = 0;
+            const size_t start = x.find_first_not_of(" \t", colon + 1);
+            if (start != std::string::npos && x.compare(start, 4, "null") == 0) {
+              v = 0.0f;
+            } else if (sscanf(x.c_str() + colon + 1, "%f", &v) != 1 || !std::isfinite(v)) {
+              return;
+            }
+            id(remote_cerbo_v) = v;
+            id(remote_cerbo_ms) = millis();
     - topic: ${cerbo_state_topic}
       then:
         - lambda: |-
@@ -124,6 +147,10 @@ script:
   - id: cerbo_tick
     mode: single
     then:
+      # Link status for run detection (main file) and Run Detection Status.
+      - lambda: |-
+          id(cerbo_link_up) = id(cerbo_link).state && mqtt::global_mqtt_client != nullptr &&
+                              mqtt::global_mqtt_client->is_connected();
       # Link switched off: release a held request (the stop still honors minimum run and cooldown).
       - if:
           condition:

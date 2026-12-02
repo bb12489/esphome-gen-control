@@ -164,9 +164,11 @@ function createRelayRow(domain, name, path) {
   const isProfile = domain === 'select';
   const row = element('div');
   row.className = 'relay-setting';
-  row.style.order = isProfile ? 0 : 1;
+  row.style.order = /^relay profile$/i.test(name) ? 0 : /^run detection source$/i.test(name) ? 1 : 2;
   const output = element('span', 'Unknown');
-  const active = element('p', isProfile ? 'Active profile ' : 'Active duration ');
+  const label = /^relay profile$/i.test(name) ? 'Active profile ' : isProfile ? 'Active source '
+    : /time|duration|timeout/i.test(name) ? 'Active duration ' : 'Active value ';
+  const active = element('p', label);
   active.className = 'active-value';
   active.setAttribute('aria-live', 'polite');
   active.append(output);
@@ -175,7 +177,7 @@ function createRelayRow(domain, name, path) {
   input.required = true;
   input.setAttribute('aria-label', name);
   if (!isProfile) input.type = 'number';
-  else input.append(new Option('Waiting for profiles', ''));
+  else input.append(new Option(/^relay profile$/i.test(name) ? 'Waiting for profiles' : 'Waiting for options', ''));
   const save = element('button', 'Apply');
   save.setAttribute('aria-label', 'Apply ' + name);
   const feedback = element('div');
@@ -209,7 +211,7 @@ function createRelayRow(domain, name, path) {
         if (JSON.stringify(next) !== JSON.stringify(choices)) {
           const draft = input.value;
           choices = next;
-          input.replaceChildren(new Option('Choose a profile', ''), ...choices.map(option => new Option(option, option)));
+          input.replaceChildren(new Option(/^relay profile$/i.test(name) ? 'Choose a profile' : 'Choose a source', ''), ...choices.map(option => new Option(option, option)));
           input.value = choices.includes(draft) ? draft : '';
         }
         hasMetadata = choices.length > 0;
@@ -453,8 +455,8 @@ function createScheduleRow(domain, name, path) {
 }
 
 function createRow(entity, domain, name, path) {
-  if ((domain === 'select' && /^relay profile$/i.test(name)) ||
-      (domain === 'number' && /^(relay pulse duration|key switch (crank|preheat) time|push-button (stop )?press time)$/i.test(name))) {
+  if ((domain === 'select' && /^(relay profile|run detection source)$/i.test(name)) ||
+      (domain === 'number' && /^(relay pulse duration|key switch (crank|preheat) time|push-button (stop )?press time|remote run threshold|run confirmation timeout)$/i.test(name))) {
     return createRelayRow(domain, name, path);
   }
   if (SCHEDULE_NAME.test(name) && ['switch', 'select', 'time', 'number'].includes(domain)) {

@@ -58,6 +58,50 @@ The **Travel / storage mode — blocks all automatic starts** switch sits next t
 
 The collapsible **Activity** panel lists the last 20 events, newest first, with times such as “12 min ago”: start requested (with its source), start confirmed (with the attempt number), start failed and the lockout, stop requested (with its reason), stop confirmed, travel mode on or off, output feedback lost or restored, and low battery warnings. The log lives in the controller's memory and **clears when the controller restarts**. Times are shown relative to now. The controller also stores the real time with each event once its clock is set. In Home Assistant the same data is in **Activity Latest** and **Activity Log 1** to **4** (diagnostic entities, five lines each).
 
+### Run detection source
+
+Every start and stop is confirmed against a "generator running" signal. **Run Detection Source** (under **Relay setup**) chooses where that signal comes from:
+
+| Source | Use it when | Setup |
+|---|---|---|
+| **Local sensor** (default) | You have a sensor wired to the controller. | Nothing to set. |
+| **Home Assistant (numeric)** | Home Assistant already sees the generator's output, from any inverter (Victron, Sol-Ark, EG4 and others), a CT clamp or a smart plug. | Set `ha_run_sensor` to that entity, and set **Remote Run Threshold**. |
+| **Home Assistant (on/off)** | You have a Home Assistant `binary_sensor` that is on while the generator runs. | Set `ha_run_binary_sensor` to that entity. |
+| **Cerbo GX (MQTT)** | The generator feeds a Victron inverter's AC input. | Build with the Cerbo package and set `cerbo_vebus_instance`. |
+
+**Choose the right signal.** AC input **voltage** or **frequency** is best, because it's present as soon as the generator produces power, with or without load. Avoid **watts**: a running generator with no load, or one the inverter hasn't accepted yet, reads about 0 W and would look stopped. **Remote Run Threshold** decides what counts as running, for example `90` for volts or `40` for hertz.
+
+**Set the entity before flashing.** The Home Assistant entities are fixed in the firmware, at the top of `esphome/predator5000-esphome.yaml`:
+
+```yaml
+substitutions:
+  ha_run_sensor: sensor.victron_ac_input_voltage      # your entity ID
+  ha_run_binary_sensor: binary_sensor.generator_running
+```
+
+If your inverter only reports a text status (such as "Generator") or uses different units, create a template binary sensor in Home Assistant and use the on/off source:
+
+```yaml
+# Home Assistant configuration.yaml
+template:
+  - binary_sensor:
+      - name: "Generator running"
+        unique_id: generator_running
+        # Use whichever line fits your inverter's entities:
+        state: "{{ states('sensor.YOUR_AC_INPUT_VOLTAGE') | float(0) > 90 }}"
+        # state: "{{ is_state('sensor.YOUR_INVERTER_AC_SOURCE', 'Generator') }}"
+        availability: "{{ states('sensor.YOUR_AC_INPUT_VOLTAGE') not in ['unknown', 'unavailable'] }}"
+```
+
+**Cerbo GX source.** The Cerbo package reads `N/<portalId>/vebus/<instance>/Ac/ActiveIn/L1/V`, the inverter's AC input voltage. Set `cerbo_vebus_instance` in `esphome/cerbo-link.yaml` to the inverter's VRM instance (Cerbo: **Settings > Device list >** your Multi or Quattro **> Device > VRM instance**; often `276`). Turn on **Cerbo Link**, then select **Cerbo GX (MQTT)**. This topic isn't verified on a live Cerbo yet, so check **Run Detection Status** after setup.
+
+**How remote sources behave.**
+- **Confirmation time:** starts and stops wait up to **Run Confirmation Timeout** (default 90 s) for confirmation. This allows for Home Assistant's polling and for the inverter's acceptance delay; a Victron often waits 30–60 s before accepting a generator. With the local sensor, this setting is ignored.
+- **Lost data:** if Home Assistant disconnects, or Cerbo data is more than 90 s old, run feedback becomes unknown. Starts and setting changes are blocked, but a running generator is never stopped because of it.
+- **Key switch profile:** confirmation arrives late, so it cranks for the full **Key Switch Crank Time** instead of stopping as soon as the engine catches. Keep that time short.
+- **Single push-button profile:** not allowed with a remote source. A late confirmation could press the toggle button again and stop a running generator.
+- **Changing the source:** allowed only while the generator is stopped and idle. **Run Detection Status** in **Live readings** shows the active source, its value and its state, for example "Home Assistant · 236.4 · running".
+
 ### Cerbo Link
 
 Under **Controller settings**, the **Cerbo Link** switch (default off) makes the controller follow the Victron Cerbo GX generator relay over WiFi instead of, or in addition to, the GPIO15 contact. **Live readings** shows **Cerbo Link Status**, for example “Connected · relay CLOSED (calling)”, and **Auto-Start Status** reports “Cerbo relay closed, generator running” while the Cerbo is calling. The broker address, Portal ID and relay number are set in the firmware, not the dashboard. Setup, fail-safe rules and arbitration with the contact are in the [external control guide](external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).

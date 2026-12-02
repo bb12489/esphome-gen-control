@@ -6,6 +6,20 @@ substitutions:
   keyswitch_profile: "3"
   pushbutton_profile: "4"
   # A valid reading must arrive within 5s of the 1s INA3221 polling interval.
+  # Run detection source (Run Detection Source select). Indices are persisted; keep the option order.
+  run_source_local: "0"
+  run_source_ha_number: "1"
+  run_source_ha_binary: "2"
+  run_source_cerbo: "3"
+  remote_feedback: "(id(run_source_index) != ${run_source_local})"
+  # Remote sources confirm slowly (Home Assistant polling, Victron's acceptance delay), so confirmations wait
+  # at least Run Confirmation Timeout.
+  remote_confirm_ms: "static_cast<uint32_t>(std::max(5.0f, id(run_confirm_timeout).state) * 1000.0f)"
+  # Home Assistant entities for the Home Assistant run-detection source. Point one at something that is
+  # present while the generator produces power: AC input voltage or frequency is best (avoid watts, which
+  # read 0 with no load or before the inverter accepts the generator).
+  ha_run_sensor: "sensor.generator_ac_input_voltage"
+  ha_run_binary_sensor: "binary_sensor.generator_running"
   output_feedback_fresh: "(id(output_voltage_valid) && millis() - id(output_voltage_sample_ms) <= 5000u)"
   relay_settings_idle: >-
     (${confirmed_stopped} && !id(is_starting) &&
@@ -72,6 +86,11 @@ esphome:
             id(relay_profile_index) = ${predator_profile};
           }
           id(relay_profile).publish_state(id(relay_profile_index));
+          if (id(run_source_index) > ${run_source_cerbo} ||
+              (id(run_source_index) != ${run_source_local} && id(relay_profile_index) == ${pushbutton_profile})) {
+            id(run_source_index) = ${run_source_local};
+          }
+          id(run_detection_source).publish_state(id(run_source_index));
           id(relay_pulse_duration).publish_state(std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u));
           id(keyswitch_crank_time).publish_state(std::clamp<uint32_t>(id(keyswitch_crank_ms), 1000u, 15000u) / 1000.0f);
           id(keyswitch_preheat_time).publish_state(std::min<uint32_t>(id(keyswitch_preheat_ms), 30000u) / 1000.0f);
@@ -161,6 +180,31 @@ interval:
   # lost/restored logging, schedules/exercise/quiet hours (idle until the clock is valid), battery charge run.
   - interval: 1s
     then:
+      # Remote run detection: refresh "generator running" from Home Assistant or the Cerbo GX.
+      # Missing, disconnected or stale data clears output_voltage_valid, so feedback reads as unknown.
+      - lambda: |-
+          const uint8_t src = id(run_source_index);
+          if (src == ${run_source_local}) return;
+          bool valid = false, running = false;
+          const float threshold = id(remote_run_threshold).state;
+          if (src == ${run_source_ha_number} || src == ${run_source_ha_binary}) {
+            const bool ha = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
+            if (src == ${run_source_ha_number}) {
+              valid = ha && id(ha_run_value).has_state() && std::isfinite(id(ha_run_value).state);
+              running = valid && id(ha_run_value).state > threshold;
+            } else {
+              valid = ha && id(ha_run_flag).has_state();
+              running = valid && id(ha_run_flag).state;
+            }
+          } else {
+            valid = id(cerbo_link_up) && std::isfinite(id(remote_cerbo_v)) && millis() - id(remote_cerbo_ms) <= 90000u;
+            running = valid && id(remote_cerbo_v) > threshold;
+          }
+          id(output_voltage_valid) = valid;
+          if (valid) {
+            id(output_voltage_sample_ms) = millis();
+            id(generator_running).publish_state(running);
+          }
       - script.execute: auto_start_tick
       - lambda: |-
           const bool ok = ${feedback_healthy};
@@ -203,6 +247,25 @@ globals:
   - id: cerbo_stale_since_ms
     type: uint32_t
     initial_value: '0'
+
+  # Run Detection Source index (see run_source_* substitutions).
+  - id: run_source_index
+    type: uint8_t
+    restore_value: yes
+    initial_value: '0'
+
+  # Cerbo GX AC input voltage for run detection; cerbo-link.yaml fills these when that package is included.
+  - id: remote_cerbo_v
+    type: float
+    initial_value: 'NAN'
+
+  - id: remote_cerbo_ms
+    type: uint32_t
+    initial_value: '0'
+
+  - id: cerbo_link_up
+    type: bool
+    initial_value: 'false'
 
   - id: start_attempt
     type: int
@@ -661,11 +724,49 @@ select:
             - lambda: |-
                 const auto index = id(relay_profile).index_of(x);
                 if (index.has_value()) {
+                  // A late remote confirmation could make the toggle button press again and stop the engine.
+                  if (*index == ${pushbutton_profile} && ${remote_feedback}) {
+                    ESP_LOGW("relay", "Single push-button needs the local run sensor; set Run Detection Source first");
+                    id(relay_profile).publish_state(id(relay_profile_index));
+                    return;
+                  }
                   id(relay_profile_index) = *index;
                   id(relay_profile).publish_state(*index);
                 }
           else:
             - logger.log: "Relay profile change rejected - generator must be confirmed idle"
+
+  # Where "generator running" comes from. Remote sources confirm more slowly, so starts and stops wait up to
+  # Run Confirmation Timeout, and the single push-button profile is refused with them.
+  - platform: template
+    name: "Run Detection Source"
+    id: run_detection_source
+    icon: "mdi:engine"
+    options:
+      - "Local sensor"
+      - "Home Assistant (numeric)"
+      - "Home Assistant (on/off)"
+      - "Cerbo GX (MQTT)"
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: |-
+          const auto index = id(run_detection_source).index_of(x);
+          if (!index.has_value()) return;
+          // Fresh stop feedback is not required: switching away from a source with no data must stay possible.
+          const bool busy = id(is_starting) || id(shutdown_generator).is_running() || id(start_button).state ||
+                            id(kill_switch).state || id(power_switch).state || id(eco_throttle).state;
+          const bool running = ${output_feedback_fresh} && id(generator_running).has_state() && id(generator_running).state;
+          if (busy || running) {
+            ESP_LOGW("run_detect", "Run Detection Source change rejected - generator must be stopped and idle");
+          } else if (*index != ${run_source_local} && id(relay_profile_index) == ${pushbutton_profile}) {
+            ESP_LOGW("run_detect", "Remote run detection rejected - the single push-button profile needs the local sensor");
+          } else if (*index != id(run_source_index)) {
+            id(run_source_index) = *index;
+            id(output_voltage_valid) = false;  // wait for the new source's first reading
+            id(log_event).execute(std::string("Run detection: ") + x);
+          }
+          id(run_detection_source).publish_state(id(run_source_index));
 
   # --- Schedules, exercise run and quiet hours ---
   # Option order matters: schedule_tick maps the index to days of the week.
@@ -716,6 +817,35 @@ select:
 
 # Configuration numbers for user-adjustable settings
 number:
+  # Remote run detection (Home Assistant numeric or Cerbo GX): running = value above this threshold,
+  # for example 90 for AC volts or 40 for hertz.
+  - platform: template
+    name: "Remote Run Threshold"
+    id: remote_run_threshold
+    icon: "mdi:sine-wave"
+    optimistic: true
+    min_value: 0
+    max_value: 1000
+    step: 1
+    initial_value: 90
+    restore_value: true
+    mode: box
+
+  # How long starts and stops wait for remote run detection to confirm (a Victron inverter can take
+  # 30-60 s to accept a generator). Ignored with the local sensor.
+  - platform: template
+    name: "Run Confirmation Timeout"
+    id: run_confirm_timeout
+    icon: "mdi:timer-sand"
+    optimistic: true
+    min_value: 5
+    max_value: 300
+    step: 5
+    initial_value: 90
+    unit_of_measurement: "s"
+    restore_value: true
+    mode: box
+
   # Applies to both generic momentary contacts. Predator uses fixed OEM timing.
   - platform: template
     name: "Relay Pulse Duration"
@@ -1415,7 +1545,8 @@ script:
                   lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
                 timeout: !lambda |-
                   const auto profile = id(relay_profile_index);
-                  return (profile == ${predator_profile} || profile == ${keyswitch_profile}) ? 3000u : 15000u;
+                  const uint32_t base = (profile == ${predator_profile} || profile == ${keyswitch_profile}) ? 3000u : 15000u;
+                  return ${remote_feedback} ? std::max<uint32_t>(base, ${remote_confirm_ms}) : base;
             - if:
                 condition:
                   lambda: 'return ${confirmed_stopped} && id(start_attempt) <= id(retry_attempts).state;'
@@ -2100,7 +2231,7 @@ script:
             lambda: |-
               return ${confirmed_stopped} &&
                      static_cast<int32_t>(id(output_voltage_sample_ms) - id(stop_outputs_released_ms)) > 0;
-          timeout: 15s
+          timeout: !lambda 'return ${remote_feedback} ? std::max<uint32_t>(15000u, ${remote_confirm_ms}) : 15000u;'
       - if:
           condition:
             lambda: 'return !${confirmed_stopped};'
@@ -2157,6 +2288,44 @@ script:
 
 # Status sensor
 text_sensor:
+  # Which run-detection source is active and what it reports. Publishes only when the text changes.
+  - platform: template
+    name: "Run Detection Status"
+    id: run_detection_status
+    icon: "mdi:engine"
+    update_interval: 1s
+    lambda: |-
+      const std::string text = [&]() -> std::string {
+        const uint8_t src = id(run_source_index);
+        const bool fresh = ${output_feedback_fresh};
+        const std::string state = id(generator_running).state ? "running" : "stopped";
+        char buf[24];
+        if (src == ${run_source_local}) {
+          if (!fresh) return "Local sensor · no reading";
+          snprintf(buf, sizeof(buf), "%.1f V", id(dc_voltage).state);
+          return "Local sensor · " + std::string(buf) + " · " + state;
+        }
+        if (src == ${run_source_cerbo}) {
+          if (!id(cerbo_link_up)) return "Cerbo GX · not connected";
+          if (!fresh) return "Cerbo GX · no AC input data";
+          snprintf(buf, sizeof(buf), "%.0f V", id(remote_cerbo_v));
+          return "Cerbo GX · " + std::string(buf) + " · " + state;
+        }
+        const bool ha = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
+        if (!ha) return "Home Assistant · not connected";
+        if (!fresh) {
+          return std::string("Home Assistant · no data from ") +
+                 (src == ${run_source_ha_number} ? "${ha_run_sensor}" : "${ha_run_binary_sensor}");
+        }
+        if (src == ${run_source_ha_number}) {
+          snprintf(buf, sizeof(buf), "%.1f", id(ha_run_value).state);
+          return "Home Assistant · " + std::string(buf) + " · " + state;
+        }
+        return "Home Assistant · " + state;
+      }();
+      if (id(run_detection_status).has_state() && id(run_detection_status).state == text) return {};
+      return text;
+
   - platform: template
     name: "Generator Status"
     id: generator_status
@@ -2457,6 +2626,13 @@ text_sensor:
 
 # WiFi signal sensor
 sensor:
+  # Home Assistant run-detection source ("Home Assistant (numeric)"). Set the entity with the ha_run_sensor
+  # substitution. Internal: used only for run detection.
+  - platform: homeassistant
+    id: ha_run_value
+    entity_id: ${ha_run_sensor}
+    internal: true
+
   - platform: wifi_signal
     name: "WiFi Signal"
     update_interval: 60s
@@ -2493,6 +2669,7 @@ sensor:
         on_value:
           then:
             - lambda: |-
+                if (id(run_source_index) != ${run_source_local}) return;  // another run-detection source is selected
                 id(output_voltage_valid) = std::isfinite(x);
                 if (id(output_voltage_valid)) {
                   id(output_voltage_sample_ms) = millis();
@@ -2629,6 +2806,13 @@ sensor:
 
 # Binary sensor to track if generator is running
 binary_sensor:
+  # Home Assistant run-detection source ("Home Assistant (on/off)"). Set the entity with the
+  # ha_run_binary_sensor substitution. Internal: used only for run detection.
+  - platform: homeassistant
+    id: ha_run_flag
+    entity_id: ${ha_run_binary_sensor}
+    internal: true
+
   - platform: template
     name: "Generator Running"
     id: generator_running
