@@ -1,23 +1,57 @@
+substitutions:
+  # Persistent indices follow the Relay Profile select option order.
+  predator_profile: "0"
+  maintained_profile: "1"
+  momentary_profile: "2"
+  keyswitch_profile: "3"
+  # A valid reading must arrive within 5s of the 1s INA3221 polling interval.
+  output_feedback_fresh: "(id(output_voltage_valid) && millis() - id(output_voltage_sample_ms) <= 5000u)"
+  relay_settings_idle: >-
+    (${confirmed_stopped} && !id(is_starting) &&
+     !id(shutdown_generator).is_running() && !id(start_button).state &&
+     !id(kill_switch).state && !id(power_switch).state && !id(eco_throttle).state &&
+     id(external_start_request).has_state() && !id(external_start_request).state &&
+     !id(raw_external_request))
+  confirmed_stopped: "(${output_feedback_fresh} && id(generator_running).has_state() && !id(generator_running).state)"
+
 esphome:
   name: generator-controller
   friendly_name: Predator 5000 Generator
   on_boot:
     priority: -100
     then:
+      - lambda: |-
+          if (id(relay_profile_index) > ${keyswitch_profile}) {
+            id(relay_profile_index) = ${predator_profile};
+          }
+          id(relay_profile).publish_state(id(relay_profile_index));
+          id(relay_pulse_duration).publish_state(std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u));
+          id(keyswitch_crank_time).publish_state(std::clamp<uint32_t>(id(keyswitch_crank_ms), 1000u, 15000u) / 1000.0f);
+          id(keyswitch_preheat_time).publish_state(std::min<uint32_t>(id(keyswitch_preheat_ms), 30000u) / 1000.0f);
       # Startup delay to prevent accidental starts on power-up
       - logger.log: "System starting - applying startup delay"
       - delay: !lambda 'return id(startup_delay_seconds).state * 1000;'
       - lambda: 'id(startup_delay_complete) = true;'
       - logger.log: "Startup delay complete - system ready"
-      # Check if generator is already running on boot (handles reboot scenarios)
+      # A request held through boot (e.g. CerboGX after a controller reboot) never sees a new edge.
       - if:
           condition:
-            binary_sensor.is_on: generator_running
+            binary_sensor.is_on: external_start_request
           then:
-            - lambda: |-
-                id(session_start_time) = millis();
-                id(last_running_state) = true;
-            - logger.log: "Boot-time: Generator already running, reset session timer"
+            - logger.log: "External start request already active after startup delay"
+            - wait_until:
+                condition:
+                  lambda: 'return ${output_feedback_fresh};'
+                timeout: 10s
+            - if:
+                condition:
+                  binary_sensor.is_on: external_start_request
+                then:
+                  - button.press: start_generator_button
+  on_shutdown:
+    priority: -100
+    then:
+      - script.execute: save_runtime
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -66,30 +100,31 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
-# Basic ESPHome web server (native UI)
-# Note: No version specified - ESPHome will use default for esp-idf
+# ESPHome web server with a bundled dashboard
 web_server:
   port: 80
+  version: 2
+  js_url: ""
+  js_include: ui/dashboard.js
+  css_url: ""
+  css_include: ui/dashboard.css
+  log: false
 
-# HTTP request component for web calls with timeout
-http_request:
-  verify_ssl: false
-  timeout: 10s
-
-# I2C bus configuration for INA219 sensors
+# I2C bus configuration for the INA3221
 i2c:
   sda: GPIO6
   scl: GPIO7
   scan: true
   id: bus_a
 
-# Enable watchdog
 interval:
-  - interval: 60s
+  - interval: 5min
     then:
-      - lambda: |-
-          // Heartbeat log to confirm system is running
-          ESP_LOGD("watchdog", "System heartbeat - uptime: %lu seconds", millis() / 1000);
+      - if:
+          condition:
+            binary_sensor.is_on: generator_running
+          then:
+            - script.execute: save_runtime
 
 # Global variables for start sequence control
 globals:
@@ -112,6 +147,11 @@ globals:
     type: unsigned long
     restore_value: no
     initial_value: '0'
+
+  - id: last_runtime_save
+    type: unsigned long
+    restore_value: no
+    initial_value: '0'
   
   - id: startup_delay_complete
     type: bool
@@ -123,8 +163,57 @@ globals:
     restore_value: no
     initial_value: '0'
 
+  # Persistent option indices must match the Relay Profile select option order.
+  - id: relay_profile_index
+    type: uint8_t
+    restore_value: yes
+    initial_value: '0'
+
+  - id: relay_pulse_ms
+    type: uint32_t
+    restore_value: yes
+    initial_value: '500'
+
+  # Key switch profile: maximum K1 crank time and optional K4 preheat time.
+  - id: keyswitch_crank_ms
+    type: uint32_t
+    restore_value: yes
+    initial_value: '5000'
+
+  - id: keyswitch_preheat_ms
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+
+  - id: output_voltage_valid
+    type: bool
+    initial_value: 'false'
+
+  - id: output_voltage_sample_ms
+    type: uint32_t
+    initial_value: '0'
+
+  - id: raw_external_request
+    type: bool
+    initial_value: 'false'
+
+  - id: send_stop_pulse
+    type: bool
+    initial_value: 'false'
+
+  - id: stop_outputs_released_ms
+    type: uint32_t
+    initial_value: '0'
+
 # GPIO pin definitions for the Bevrlink 4-channel relay board
 switch:
+  # GPIO levels below assume K1/K3/K4 active-high and K2 active-low.
+  # Confirm these drive polarities on the installed board before using generic profiles.
+  # Maintained two-wire: K3 COM/NO closes for run and opens for stop.
+  # Momentary start and stop: K1 COM/NO starts, K2 COM/NO stops.
+  # Predator keeps its K2 COM/NC kill circuit and original pulse timing.
+  # Key switch: K3 COM/NO holds ignition and K2 stays energized while running
+  # (Yamaha shutdown pilot relays); K4 COM/NO preheats; K1 COM/NO cranks until run is confirmed.
   # Relay 1 - Start Button (momentary)
   - platform: gpio
     pin: GPIO10
@@ -140,7 +229,7 @@ switch:
   - platform: gpio
     pin: 
       number: GPIO11
-      inverted: true  # Inverted because we're using NC contact
+      inverted: true  # GPIO11 LOW commands K2 ON; contact choice is separate
     name: "Kill Circuit"
     id: kill_switch
     icon: "mdi:power-off"
@@ -150,21 +239,148 @@ switch:
   # Relay 3 - Run Circuit (makes Red-Red/White connection for ON)
   - platform: gpio
     pin: GPIO22
-    name: "Power Switch"
     id: power_switch
-    icon: "mdi:power"
     restore_mode: ALWAYS_OFF
+    internal: true
     
   # Relay 4 - Eco Throttle Switch
   - platform: gpio
     pin: GPIO23
-    name: "Eco Throttle"
     id: eco_throttle
-    icon: "mdi:leaf"
     restore_mode: ALWAYS_OFF
+    internal: true
+
+  # Keep the existing command endpoints, routing all writes through the profile logic.
+  - platform: template
+    name: "Power Switch"
+    icon: "mdi:power"
+    restore_mode: DISABLED
+    lambda: |-
+      if (id(relay_profile_index) == ${momentary_profile}) {
+        if (id(is_starting)) return true;
+        if (!${output_feedback_fresh}) return {};
+        return id(generator_running).state;
+      }
+      return id(power_switch).state;
+    turn_on_action:
+      - button.press: start_generator_button
+    turn_off_action:
+      - button.press: stop_generator_button
+
+  - platform: template
+    name: "Eco Throttle"
+    icon: "mdi:leaf"
+    restore_mode: DISABLED
+    # K4 is the glow-plug output in the key switch profile; only report and release it as Eco on Predator.
+    lambda: 'return id(relay_profile_index) == ${predator_profile} && id(eco_throttle).state;'
+    turn_on_action:
+      - if:
+          condition:
+            lambda: |-
+              return id(relay_profile_index) == ${predator_profile} && ${output_feedback_fresh} &&
+                     id(generator_running).state && !id(is_starting) &&
+                     !id(shutdown_generator).is_running();
+          then:
+            - switch.turn_on: eco_throttle
+    turn_off_action:
+      - if:
+          condition:
+            lambda: 'return id(relay_profile_index) == ${predator_profile};'
+          then:
+            - switch.turn_off: eco_throttle
+
+select:
+  - platform: template
+    name: "Relay Profile"
+    id: relay_profile
+    options:
+      - "Predator 5000"
+      - "Maintained two-wire"
+      - "Momentary start and stop"
+      - "Key switch (ignition + crank)"
+    update_interval: never
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle};'
+          then:
+            - lambda: |-
+                const auto index = id(relay_profile).index_of(x);
+                if (index.has_value()) {
+                  id(relay_profile_index) = *index;
+                  id(relay_profile).publish_state(*index);
+                }
+          else:
+            - logger.log: "Relay profile change rejected - generator must be confirmed idle"
 
 # Configuration numbers for user-adjustable settings
 number:
+  # Applies to both generic momentary contacts. Predator uses fixed OEM timing.
+  - platform: template
+    name: "Relay Pulse Duration"
+    id: relay_pulse_duration
+    min_value: 100
+    max_value: 2000
+    step: 50
+    unit_of_measurement: "ms"
+    mode: box
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle} && std::isfinite(x) && x >= 100 && x <= 2000;'
+          then:
+            - lambda: |-
+                id(relay_pulse_ms) = static_cast<uint32_t>(std::lround(x));
+                id(relay_pulse_duration).publish_state(id(relay_pulse_ms));
+          else:
+            - logger.log: "Relay pulse duration change rejected - generator must be confirmed idle"
+
+  # Key switch profile: K1 releases as soon as running is confirmed, or at this limit.
+  - platform: template
+    name: "Key Switch Crank Time"
+    id: keyswitch_crank_time
+    icon: "mdi:engine-outline"
+    min_value: 1
+    max_value: 15
+    step: 0.5
+    unit_of_measurement: "s"
+    mode: box
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle} && std::isfinite(x) && x >= 1 && x <= 15;'
+          then:
+            - lambda: |-
+                id(keyswitch_crank_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
+                id(keyswitch_crank_time).publish_state(id(keyswitch_crank_ms) / 1000.0f);
+          else:
+            - logger.log: "Crank time change rejected - generator must be confirmed idle"
+
+  # Key switch profile: K4 preheat before cranking (diesel glow plugs). 0 disables K4.
+  - platform: template
+    name: "Key Switch Preheat Time"
+    id: keyswitch_preheat_time
+    icon: "mdi:heating-coil"
+    min_value: 0
+    max_value: 30
+    step: 1
+    unit_of_measurement: "s"
+    mode: box
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle} && std::isfinite(x) && x >= 0 && x <= 30;'
+          then:
+            - lambda: |-
+                id(keyswitch_preheat_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
+                id(keyswitch_preheat_time).publish_state(id(keyswitch_preheat_ms) / 1000.0f);
+          else:
+            - logger.log: "Preheat time change rejected - generator must be confirmed idle"
+
   - platform: template
     name: "Start Retry Attempts"
     id: retry_attempts
@@ -190,7 +406,7 @@ number:
     restore_value: true
     mode: box
 
-  # Hour meter - manually adjustable with validation
+  # Hour meter - manually adjustable and saved during operation
   - platform: template
     name: "Generator Hour Meter"
     id: hour_meter
@@ -205,19 +421,11 @@ number:
     mode: box
     on_value:
       then:
-        # Validate that hour meter is not set below last oil change
-        - if:
-            condition:
-              lambda: 'return x < id(last_oil_change_hours).state;'
-            then:
-              - logger.log: 
-                  format: "WARNING: Hour meter (%.1f) set below last oil change (%.1f)! This will cause negative maintenance hours."
-                  args: ['x', 'id(last_oil_change_hours).state']
-                  level: WARN
-        - logger.log:
-            format: "Hour meter manually set to %.1f hours"
-            args: ['x']
         - component.update: hours_until_maintenance
+        - component.update: oil_change_status
+        - component.update: hours_until_air_filter
+        - component.update: hours_until_spark_plug
+        - component.update: hours_until_carburetor
   
   # Auto-shutdown timer (0 = disabled)
   - platform: template
@@ -227,11 +435,18 @@ number:
     optimistic: true
     min_value: 0
     max_value: 24
-    step: 1
+    step: 0.1
     initial_value: 0
     unit_of_measurement: "hrs"
     restore_value: true
     mode: box
+    on_value:
+      then:
+        - if:
+            condition:
+              lambda: 'return id(generator_running).state && !id(shutdown_generator).is_running();'
+            then:
+              - script.execute: check_auto_shutdown
   
   # Maintenance interval (hours between oil changes)
   - platform: template
@@ -249,6 +464,7 @@ number:
     on_value:
       then:
         - component.update: hours_until_maintenance
+        - component.update: oil_change_status
   
   # Last oil change hour meter reading
   - platform: template
@@ -266,6 +482,7 @@ number:
     on_value:
       then:
         - component.update: hours_until_maintenance
+        - component.update: oil_change_status
 
   # Air filter maintenance interval
   - platform: template
@@ -418,76 +635,42 @@ button:
     name: "Restart Controller"
     icon: "mdi:restart"
   
-  # Manual start button press simulator
+  # Existing endpoint shares the guarded, feedback-confirmed start sequence.
   - platform: template
     name: "Press Start Button"
     icon: "mdi:gesture-tap-button"
     on_press:
-      - switch.turn_on: start_button
-      - delay: 200ms
-      - switch.turn_off: start_button
-  
-  # Full automatic start sequence
+      - button.press: start_generator_button
+
   - platform: template
+    id: start_generator_button
     name: "Start Generator"
     icon: "mdi:play-circle"
     on_press:
-      # Check startup delay
       - if:
           condition:
-            lambda: 'return !id(startup_delay_complete);'
+            lambda: |-
+              const auto lockout_ms = id(failed_start_lockout_minutes).state * 60000;
+              const bool locked = id(failed_start_lockout_time) != 0 &&
+                                  millis() - id(failed_start_lockout_time) < lockout_ms;
+              return id(startup_delay_complete) && ${confirmed_stopped} &&
+                     !id(is_starting) && !id(shutdown_generator).is_running() && !locked;
           then:
-            - logger.log: "Startup delay not complete - start blocked for safety"
-          else:
-            # Check if already starting
             - if:
                 condition:
-                  lambda: 'return id(is_starting);'
+                  lambda: 'return id(battery_voltage).state < id(low_voltage_threshold).state && id(battery_voltage).state > 1.0;'
                 then:
-                  - logger.log: "Start sequence already in progress"
-                else:
-                  # Check if already running
-                  - if:
-                      condition:
-                        binary_sensor.is_on: generator_running
-                      then:
-                        - logger.log: "Generator already running - start blocked"
-                      else:
-                        # Check failed start lockout
-                        - if:
-                            condition:
-                              lambda: |-
-                                if (id(failed_start_lockout_time) > 0) {
-                                  unsigned long lockout_duration = id(failed_start_lockout_minutes).state * 60000;
-                                  return (millis() - id(failed_start_lockout_time)) < lockout_duration;
-                                }
-                                return false;
-                            then:
-                              - logger.log: "Failed start lockout active - please wait"
-                              - binary_sensor.template.publish:
-                                  id: start_locked_out
-                                  state: ON
-                              - delay: 3s
-                              - binary_sensor.template.publish:
-                                  id: start_locked_out
-                                  state: OFF
-                            else:
-                              # Check battery voltage using CORRECT sensor (battery_voltage not dc_voltage)
-                              - if:
-                                  condition:
-                                    lambda: 'return id(battery_voltage).state < id(low_voltage_threshold).state && id(battery_voltage).state > 1.0;'
-                                  then:
-                                    - logger.log: "Battery voltage low - start may fail"
-                                    - binary_sensor.template.publish:
-                                        id: low_battery_warning
-                                        state: ON
-                              # All checks passed - start generator
-                              - logger.log: "Starting generator sequence"
-                              - lambda: |-
-                                  id(is_starting) = true;
-                                  id(start_attempt) = 0;
-                              - script.execute: start_sequence
-  
+                  - logger.log: "Battery voltage low - start may fail"
+                  - binary_sensor.template.publish:
+                      id: low_battery_warning
+                      state: ON
+            - lambda: |-
+                id(is_starting) = true;
+                id(start_attempt) = 0;
+            - script.execute: start_sequence
+          else:
+            - logger.log: "Start blocked - generator is busy, unconfirmed stopped, or locked out"
+
   # Stop generator
   - platform: template
     name: "Stop Generator"
@@ -501,153 +684,282 @@ button:
     name: "Reset Oil Change Reminder"
     icon: "mdi:oil-level"
     on_press:
-      - lambda: |-
-          id(last_oil_change_hours).publish_state(id(hour_meter).state);
+      - script.execute: save_runtime
+      - number.set:
+          id: last_oil_change_hours
+          value: !lambda 'return id(hour_meter).state;'
       - logger.log:
           format: "Oil change reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
-      - component.update: hours_until_maintenance
-      - component.update: oil_change_status
 
   # Reset air filter reminder
   - platform: template
     name: "Reset Air Filter Reminder"
     icon: "mdi:air-filter"
     on_press:
-      - lambda: |-
-          id(last_air_filter_hours).publish_state(id(hour_meter).state);
+      - script.execute: save_runtime
+      - number.set:
+          id: last_air_filter_hours
+          value: !lambda 'return id(hour_meter).state;'
       - logger.log:
           format: "Air filter reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
-      - component.update: hours_until_air_filter
 
   # Reset spark plug reminder
   - platform: template
     name: "Reset Spark Plug Reminder"
     icon: "mdi:flash-alert-outline"
     on_press:
-      - lambda: |-
-          id(last_spark_plug_hours).publish_state(id(hour_meter).state);
+      - script.execute: save_runtime
+      - number.set:
+          id: last_spark_plug_hours
+          value: !lambda 'return id(hour_meter).state;'
       - logger.log:
           format: "Spark plug reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
-      - component.update: hours_until_spark_plug
 
   # Reset carburetor reminder
   - platform: template
     name: "Reset Carburetor Reminder"
     icon: "mdi:engine"
     on_press:
-      - lambda: |-
-          id(last_carburetor_hours).publish_state(id(hour_meter).state);
+      - script.execute: save_runtime
+      - number.set:
+          id: last_carburetor_hours
+          value: !lambda 'return id(hour_meter).state;'
       - logger.log:
           format: "Carburetor reminder reset at %.1f hours"
           args: ['id(hour_meter).state']
-      - component.update: hours_until_carburetor
 
 # Main start sequence script
 script:
+  - id: save_runtime
+    then:
+      - lambda: |-
+          if (!id(last_running_state)) {
+            return;
+          }
+          const unsigned long now = millis();
+          const float runtime_hours = (now - id(last_runtime_save)) / 3600000.0f;
+          id(last_runtime_save) = now;
+          const float total_hours = std::min(id(hour_meter).state + runtime_hours,
+                                             id(hour_meter).traits.get_max_value());
+          id(hour_meter).make_call().set_value(total_hours).perform();
+
   - id: start_sequence
     mode: single
     then:
-      - lambda: 'id(start_attempt)++;'
-      - logger.log:
-          format: "Start attempt %d (retry attempts configured: %.0f)"
-          args: [ 'id(start_attempt)', 'id(retry_attempts).state' ]
-      
-      # Ensure eco throttle is OFF
-      - switch.turn_off: eco_throttle
-      - delay: 500ms
-      
-      # Turn power switch ON (both relays needed)
-      # First disable kill circuit (energize K2 to open NC contact)
-      - switch.turn_on: kill_switch
-      - delay: 100ms
-      # Then enable run circuit (energize K3 to close NO contact)
-      - switch.turn_on: power_switch
-      - delay: 2s
-      
-      # First press - Power the system
-      - logger.log: "First button press - powering system"
-      - switch.turn_on: start_button
-      - delay: 200ms
-      - switch.turn_off: start_button
-      - delay: 1s
-      
-      # Second press - Engage starter (generator controls starter duration internally)
-      - logger.log: "Second button press - engaging starter"
-      - switch.turn_on: start_button
-      - delay: 500ms
-      - switch.turn_off: start_button
-      
-      # Wait and check if we need to retry
-      - delay: 3s
-      
+      - while:
+          condition:
+            lambda: 'return ${confirmed_stopped} && id(start_attempt) <= id(retry_attempts).state;'
+          then:
+            - lambda: 'id(start_attempt)++;'
+            - logger.log:
+                format: "Start attempt %d (retry attempts configured: %.0f)"
+                args: [ 'id(start_attempt)', 'id(retry_attempts).state' ]
+
+            - if:
+                condition:
+                  lambda: 'return id(relay_profile_index) == ${predator_profile};'
+                then:
+                  - switch.turn_off: eco_throttle
+                  - delay: 500ms
+                  - switch.turn_on: kill_switch
+                  - delay: 100ms
+                  - switch.turn_on: power_switch
+                  - delay: 2s
+                  - if:
+                      condition:
+                        lambda: 'return ${confirmed_stopped};'
+                      then:
+                        - switch.turn_on: start_button
+                        - delay: 200ms
+                        - switch.turn_off: start_button
+                        - delay: 1s
+                        - if:
+                            condition:
+                              lambda: 'return ${confirmed_stopped};'
+                            then:
+                              - switch.turn_on: start_button
+                              - delay: 500ms
+                              - switch.turn_off: start_button
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${maintained_profile};'
+                      then:
+                        - switch.turn_on: power_switch
+                      else:
+                        - if:
+                            condition:
+                              lambda: 'return id(relay_profile_index) == ${keyswitch_profile};'
+                            then:
+                              - switch.turn_on: kill_switch
+                              - switch.turn_on: power_switch
+                              - delay: 1s
+                              - if:
+                                  condition:
+                                    lambda: 'return ${confirmed_stopped} && id(keyswitch_preheat_ms) > 0;'
+                                  then:
+                                    - switch.turn_on: eco_throttle
+                                    - delay: !lambda 'return std::min<uint32_t>(id(keyswitch_preheat_ms), 30000u);'
+                              # Glow (K4) stays on while cranking, as on a diesel key switch START position.
+                              - if:
+                                  condition:
+                                    lambda: 'return ${confirmed_stopped};'
+                                  then:
+                                    - switch.turn_on: start_button
+                                    - wait_until:
+                                        condition:
+                                          lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                                        timeout: !lambda 'return std::clamp<uint32_t>(id(keyswitch_crank_ms), 1000u, 15000u);'
+                                    - switch.turn_off: start_button
+                              - switch.turn_off: eco_throttle
+                            else:
+                              - switch.turn_on: start_button
+                              - delay: !lambda 'return std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u);'
+                              - switch.turn_off: start_button
+
+            # Wait and check if we need to retry
+            - wait_until:
+                condition:
+                  lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                timeout: !lambda |-
+                  const auto profile = id(relay_profile_index);
+                  return (profile == ${predator_profile} || profile == ${keyswitch_profile}) ? 3000u : 15000u;
+            - if:
+                condition:
+                  lambda: 'return ${confirmed_stopped} && id(start_attempt) <= id(retry_attempts).state;'
+                then:
+                  # Restore an open contact between maintained-run attempts.
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${maintained_profile};'
+                      then:
+                        - switch.turn_off: power_switch
+                  # Key switch: return to OFF between attempts.
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${keyswitch_profile};'
+                      then:
+                        - switch.turn_off: power_switch
+                        - delay: 100ms
+                        - switch.turn_off: kill_switch
+                  - wait_until:
+                      condition:
+                        lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                      timeout: !lambda 'return id(retry_delay).state * 1000;'
       # Check if generator started successfully
       - if:
           condition:
-            binary_sensor.is_on: generator_running
+            lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
           then:
+            # A delayed start can be confirmed while K3 is open between attempts.
+            - if:
+                condition:
+                  lambda: 'return id(relay_profile_index) == ${maintained_profile} && !id(power_switch).state;'
+                then:
+                  - switch.turn_on: power_switch
+            - if:
+                condition:
+                  lambda: 'return id(relay_profile_index) == ${keyswitch_profile} && !id(power_switch).state;'
+                then:
+                  - switch.turn_on: kill_switch
+                  - switch.turn_on: power_switch
             - logger.log: "Generator started successfully!"
             - lambda: |-
                 id(is_starting) = false;
                 id(failed_start_lockout_time) = 0;  // Clear lockout
-            - binary_sensor.template.publish:
-                id: low_battery_warning
-                state: OFF
           else:
-            - logger.log: "Generator not detected as running"
-            # Check if we should retry
-            - if:
-                condition:
-                  lambda: 'return id(start_attempt) <= id(retry_attempts).state;'
-                then:
-                  - logger.log: 
-                      format: "Waiting %.0f seconds before retry"
-                      args: [ 'id(retry_delay).state' ]
-                  - delay: !lambda 'return id(retry_delay).state * 1000;'
-                  - script.execute: start_sequence
-                else:
-                  - logger.log: "All start attempts completed - generator did not start"
-                  - lambda: |-
-                      id(is_starting) = false;
-                      id(failed_start_lockout_time) = millis();  // Start lockout timer
-                  # Trigger failed start notification
-                  - binary_sensor.template.publish:
-                      id: start_failed
-                      state: ON
-                  - delay: 5s
-                  - binary_sensor.template.publish:
-                      id: start_failed
-                      state: OFF
-                  # Shut down after failed attempts
-                  - script.execute: shutdown_generator
-  
+            - logger.log: "Start failed - generator running was not confirmed"
+            - lambda: 'id(failed_start_lockout_time) = millis();'
+            - script.execute: notify_start_failed
+            - script.execute: shutdown_generator
+
+  - id: notify_start_failed
+    mode: restart
+    then:
+      - binary_sensor.template.publish:
+          id: start_failed
+          state: ON
+      - delay: 5s
+      - binary_sensor.template.publish:
+          id: start_failed
+          state: OFF
+
   # Shutdown generator (actual shutdown procedure)
   - id: shutdown_generator
     mode: single
     then:
       - logger.log: "Stopping generator"
-      - lambda: 'id(is_starting) = false;'
+      - lambda: |-
+          id(send_stop_pulse) = id(is_starting) || !${confirmed_stopped};
+          id(is_starting) = false;
       - script.stop: start_sequence
       - script.stop: check_auto_shutdown
-      - switch.turn_on: start_button
-      - delay: 200ms
       - switch.turn_off: start_button
-      - delay: 1s
-      # Turn off power (both relays)
-      - switch.turn_off: power_switch  # Open run circuit
-      - delay: 100ms
-      - switch.turn_off: kill_switch   # Close kill circuit (NC reconnects)
-      - switch.turn_off: eco_throttle
-  
+      - binary_sensor.template.publish:
+          id: shutdown_warning
+          state: OFF
+      - if:
+          condition:
+            lambda: 'return id(relay_profile_index) == ${predator_profile};'
+          then:
+            - if:
+                condition:
+                  lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                then:
+                  - switch.turn_on: start_button
+                  - delay: 200ms
+                  - switch.turn_off: start_button
+                  - delay: 1s
+            - switch.turn_off: power_switch
+            - delay: 100ms
+            - switch.turn_off: kill_switch
+            - switch.turn_off: eco_throttle
+          else:
+            - if:
+                condition:
+                  lambda: 'return id(relay_profile_index) == ${maintained_profile};'
+                then:
+                  - switch.turn_off: power_switch
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${keyswitch_profile};'
+                      then:
+                        - switch.turn_off: eco_throttle
+                        - switch.turn_off: power_switch
+                        - delay: 100ms
+                        - switch.turn_off: kill_switch
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${momentary_profile} && id(send_stop_pulse);'
+                      then:
+                        - switch.turn_on: kill_switch
+                        - delay: !lambda 'return std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u);'
+                        - switch.turn_off: kill_switch
+      # Keep settings and starts locked until fresh post-command stop feedback.
+      - lambda: 'id(stop_outputs_released_ms) = millis();'
+      - wait_until:
+          condition:
+            lambda: |-
+              return ${confirmed_stopped} &&
+                     static_cast<int32_t>(id(output_voltage_sample_ms) - id(stop_outputs_released_ms)) > 0;
+          timeout: 15s
+      - if:
+          condition:
+            lambda: 'return !${confirmed_stopped};'
+          then:
+            - logger.log: "Stop requested - generator stopped was not confirmed"
+
   # Auto-shutdown monitoring script
   - id: check_auto_shutdown
     mode: restart
     then:
-      - wait_until:
-          condition:
-            binary_sensor.is_on: generator_running
+      - binary_sensor.template.publish:
+          id: shutdown_warning
+          state: OFF
       - if:
           condition:
             lambda: 'return id(auto_shutdown_hours).state > 0;'
@@ -657,45 +969,28 @@ script:
                 args: ['id(auto_shutdown_hours).state']
             # Warn 5 minutes before shutdown
             - delay: !lambda |-
-                float total_seconds = id(auto_shutdown_hours).state * 3600;
-                float warn_seconds = total_seconds - 300;  // 5 min before
-                return max(0.0f, warn_seconds) * 1000;
-            - if:
-                condition:
-                  binary_sensor.is_on: generator_running
-                then:
-                  - logger.log: "Auto-shutdown in 5 minutes"
-                  - binary_sensor.template.publish:
-                      id: shutdown_warning
-                      state: ON
-            - delay: 300s  # 5 minutes
+                const float elapsed_ms = millis() - id(session_start_time);
+                return std::max(0.0f, id(auto_shutdown_hours).state * 3600000.0f - elapsed_ms - 300000.0f);
             - binary_sensor.template.publish:
                 id: shutdown_warning
-                state: OFF
-            - if:
-                condition:
-                  binary_sensor.is_on: generator_running
-                then:
-                  - logger.log: "Auto-shutdown timer expired - stopping generator"
-                  - binary_sensor.template.publish:
-                      id: auto_shutdown_triggered
-                      state: ON
-                  - delay: 2s
-                  - button.press: stop_generator_button
-                  - delay: 5s
-                  - binary_sensor.template.publish:
-                      id: auto_shutdown_triggered
-                      state: OFF
-  
-  # External start trigger (called by CerboGX or other systems)
-  - id: external_start_trigger
-    mode: single
+                state: ON
+            - delay: !lambda |-
+                const float elapsed_ms = millis() - id(session_start_time);
+                return std::max(0.0f, id(auto_shutdown_hours).state * 3600000.0f - elapsed_ms);
+            - logger.log: "Auto-shutdown timer expired - stopping generator"
+            - script.execute: notify_auto_shutdown
+            - script.execute: shutdown_generator
+
+  - id: notify_auto_shutdown
+    mode: restart
     then:
-      - logger.log: "External start sequence initiated"
-      - lambda: |-
-          id(is_starting) = true;
-          id(start_attempt) = 0;
-      - script.execute: start_sequence
+      - binary_sensor.template.publish:
+          id: auto_shutdown_triggered
+          state: ON
+      - delay: 5s
+      - binary_sensor.template.publish:
+          id: auto_shutdown_triggered
+          state: OFF
 
 # Status sensor
 text_sensor:
@@ -708,7 +1003,11 @@ text_sensor:
       if (!id(startup_delay_complete)) {
         return {"Startup Delay Active"};
       } else if (id(is_starting)) {
-        return {"Starting (" + to_string(id(start_attempt)) + "/" + to_string((int)id(retry_attempts).state) + ")"};
+        return {"Starting (" + std::to_string(id(start_attempt)) + "/" + std::to_string(1 + (int)id(retry_attempts).state) + ")"};
+      } else if (id(shutdown_generator).is_running()) {
+        return {"Stopping"};
+      } else if (!${output_feedback_fresh}) {
+        return {"Output Feedback Unavailable"};
       } else if (id(generator_running).state) {
         return {"Running"};
       } else if (id(power_switch).state) {
@@ -728,7 +1027,7 @@ text_sensor:
         unsigned long elapsed = millis() - id(failed_start_lockout_time);
         if (elapsed < lockout_duration) {
           unsigned long remaining = (lockout_duration - elapsed) / 1000;
-          return {"Locked: " + to_string(remaining) + "s remaining"};
+          return {"Locked: " + std::to_string(remaining) + "s remaining"};
         }
       }
       return {"Ready"};
@@ -783,17 +1082,12 @@ sensor:
         accuracy_decimals: 1
         on_value:
           then:
-            - if:
-                condition:
-                  lambda: 'return x > 10.0;'
-                then:
-                  - binary_sensor.template.publish:
-                      id: generator_running
-                      state: ON
-                else:
-                  - binary_sensor.template.publish:
-                      id: generator_running
-                      state: OFF
+            - lambda: |-
+                id(output_voltage_valid) = std::isfinite(x);
+                if (id(output_voltage_valid)) {
+                  id(output_voltage_sample_ms) = millis();
+                  id(generator_running).publish_state(x > 10.0f);
+                }
       shunt_voltage:
         id: dc_shunt_voltage
         internal: true  # Not exposed - only used internally
@@ -839,7 +1133,7 @@ sensor:
         internal: true  # Not exposed - only used internally
     # Channel 3 - Available for future expansion
     # Potential uses: Load monitoring, charging current, auxiliary equipment
-    update_interval: 2s  # Faster update for generator running detection
+    update_interval: 1s  # Bounds key-switch crank overrun after the engine catches
   
   # Current session runtime
   - platform: template
@@ -867,7 +1161,7 @@ sensor:
     lambda: |-
       float hours_since_change = id(hour_meter).state - id(last_oil_change_hours).state;
       float remaining = id(oil_change_interval).state - hours_since_change;
-      return max(0.0f, remaining);
+      return std::max(0.0f, remaining);
 
   # Hours until air filter cleaning
   - platform: template
@@ -880,7 +1174,7 @@ sensor:
     lambda: |-
       float hours_since_change = id(hour_meter).state - id(last_air_filter_hours).state;
       float remaining = id(air_filter_interval).state - hours_since_change;
-      return max(0.0f, remaining);
+      return std::max(0.0f, remaining);
 
   # Hours until spark plug replacement
   - platform: template
@@ -893,7 +1187,7 @@ sensor:
     lambda: |-
       float hours_since_change = id(hour_meter).state - id(last_spark_plug_hours).state;
       float remaining = id(spark_plug_interval).state - hours_since_change;
-      return max(0.0f, remaining);
+      return std::max(0.0f, remaining);
 
   # Hours until carburetor cleaning
   - platform: template
@@ -906,7 +1200,7 @@ sensor:
     lambda: |-
       float hours_since_change = id(hour_meter).state - id(last_carburetor_hours).state;
       float remaining = id(carburetor_interval).state - hours_since_change;
-      return max(0.0f, remaining);
+      return std::max(0.0f, remaining);
 
   # Starter battery health percentage (uses BATTERY sensor, not DC output)
   - platform: template
@@ -930,34 +1224,35 @@ binary_sensor:
     id: generator_running
     icon: "mdi:engine"
     device_class: running
+    trigger_on_initial_state: true
     on_press:
       # Generator just started running
       then:
         - logger.log: "Generator detected as running - starting hour meter"
         - lambda: |-
             id(session_start_time) = millis();
+            id(last_runtime_save) = id(session_start_time);
             id(last_running_state) = true;
         # Start auto-shutdown monitoring
-        - script.execute: check_auto_shutdown
+        - if:
+            condition:
+              lambda: 'return !id(shutdown_generator).is_running();'
+            then:
+              - script.execute: check_auto_shutdown
     on_release:
       # Generator just stopped running
       then:
         - logger.log: "Generator stopped - updating hour meter"
         - script.stop: check_auto_shutdown
-        - lambda: |-
-            if (id(last_running_state)) {
-              // Calculate runtime for this session
-              unsigned long runtime_ms = millis() - id(session_start_time);
-              float runtime_hours = runtime_ms / 3600000.0;
-              
-              // Add to hour meter
-              float new_hours = id(hour_meter).state + runtime_hours;
-              id(hour_meter).publish_state(new_hours);
-              
-              ESP_LOGI("hour_meter", "Session runtime: %.2f hours, Total: %.1f hours", runtime_hours, new_hours);
-              id(last_running_state) = false;
-            }
-        - component.update: hours_until_maintenance
+        - binary_sensor.template.publish:
+            id: shutdown_warning
+            state: OFF
+        - if:
+            condition:
+              lambda: 'return id(last_running_state);'
+            then:
+              - script.execute: save_runtime
+              - lambda: 'id(last_running_state) = false;'
 
   # Failed start notification
   - platform: template
@@ -986,6 +1281,16 @@ binary_sensor:
     id: start_locked_out
     icon: "mdi:lock-clock"
     device_class: problem
+    lambda: |-
+      if (id(failed_start_lockout_time) == 0) {
+        return false;
+      }
+      const unsigned long duration = id(failed_start_lockout_minutes).state * 60000;
+      if (millis() - id(failed_start_lockout_time) < duration) {
+        return true;
+      }
+      id(failed_start_lockout_time) = 0;
+      return false;
   
   # Shutdown warning (5 min before auto-shutdown)
   - platform: template
@@ -1009,6 +1314,8 @@ binary_sensor:
       inverted: true  # Active when relay energizes (COM to NO)
     name: "External Start Request"
     id: external_start_request
+    on_raw_value:
+      - lambda: 'id(raw_external_request) = x;'
     icon: "mdi:flash-auto"
     device_class: power
     filters:
@@ -1027,7 +1334,7 @@ binary_sensor:
                     lambda: 'return !id(generator_running).state && !id(is_starting);'
                   then:
                     - logger.log: "Starting generator via external control"
-                    - script.execute: external_start_trigger
+                    - button.press: start_generator_button
             else:
               - logger.log: "External request ignored - startup delay active"
     on_release:
@@ -1035,7 +1342,7 @@ binary_sensor:
         - logger.log: "External start request released (CerboGX/energy system)"
         - if:
             condition:
-              lambda: 'return id(generator_running).state || id(is_starting);'
+              lambda: 'return id(generator_running).state || id(is_starting) || id(power_switch).state;'
             then:
               - logger.log: "Stopping generator via external control"
               - button.press: stop_generator_button

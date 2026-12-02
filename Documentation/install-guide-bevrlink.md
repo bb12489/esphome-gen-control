@@ -480,6 +480,7 @@ Bevrlink accepts 7-24V DC input.
 ### Accessing the Interface
 1. **Local Network**: `http://[IP-ADDRESS]` or `http://generator-controller.local`
 2. **Fallback Mode**: If WiFi fails, connect to "Generator Fallback" network, then go to `http://192.168.4.1`
+3. **Relay setup**: Use the **Predator 5000** profile for this guide’s wiring. Follow the [dashboard setup guide](dashboard-setup-guide.md#set-the-generator-profile) to verify the active profile.
 
 ### Web UI Layout
 
@@ -488,7 +489,6 @@ The interface shows:
 #### Control Buttons
 - **Start Generator**: Initiates full automatic start sequence
 - **Stop Generator**: Initiates shutdown sequence
-- **Press Start Button**: Manual button press for testing
 - **Reset Oil Change Reminder**: After performing oil change
 
 #### Status Displays
@@ -499,36 +499,33 @@ The interface shows:
 - **Generator Hour Meter**: Total lifetime hours
 
 #### Settings (Adjustable Numbers)
-- **Start Retry Attempts**: 1-5 attempts
+- **Start Retry Attempts**: 0–5 retries after the initial attempt
 - **Start Retry Delay**: 10-60 seconds between attempts
 - **Auto-Shutdown Timer**: 0-24 hours (0=disabled)
 - **Oil Change Interval**: 25-500 hours
 - **Startup Delay**: 0-300 seconds (prevents starts on boot)
 - **Failed Start Lockout**: 0-60 minutes
-- **Cooldown Period**: 0-15 minutes
 - **Low Voltage Warning**: 10-12.5V threshold
 
 Note: Starter engagement duration is handled by the generator's internal timer
 
 #### Monitoring
 - **Hours Until Oil Change**: Countdown to next service
-- **DC Voltage**: Current voltage from DC output
-- **DC Current**: Current draw from DC output
-- **DC Power**: Power consumption in watts
+- **Generator Output Voltage**: DC voltage at the generator output
+- **Starter Battery Voltage**: Voltage at the starter battery
+- **Starter Battery Health**: Estimate based on starter battery voltage
 - **WiFi Signal**: Connection strength
 - **Uptime**: System uptime
 
 #### Alerts & Warnings
-- **Oil Change Due**: Shows when maintenance needed
+- **Oil Change Status**: Indicates when an oil change is due
 - **Start Failed**: Activates after all retries exhausted
 - **Low Battery Warning**: Shows if voltage below threshold
-- **Cooldown Active**: Indicates cooldown in progress
 - **Shutdown Warning**: 5-minute warning before auto-shutdown
 - **Start Locked Out**: Indicates failed start lockout active
 
-### Switches
-- **Power Switch**: Manual control of run circuit (K3)
-- **Eco Throttle**: Manual control of economy mode (K4)
+#### Eco Throttle
+- **Eco Throttle**: Controls economy mode (K4)
 
 ---
 
@@ -991,16 +988,7 @@ mqtt:
 
 ### Custom Web Dashboard
 
-Create custom HTML dashboard served by ESP32:
-
-```yaml
-web_server:
-  port: 80
-  include_internal: false
-  ota: true
-  css_url: https://your-server.com/custom.css
-  js_url: https://your-server.com/custom.js
-```
+The supplied firmware serves the dashboard at the controller’s HTTP address. Customize the JavaScript and CSS in `esphome/ui/`, then rebuild and upload the firmware. See the [dashboard setup guide](dashboard-setup-guide.md) for browser access, profile setup, and troubleshooting.
 
 ### SMS Notifications (via Home Assistant)
 
@@ -1157,7 +1145,7 @@ The installer/user is solely responsible for:
 
 If you encounter problems:
 1. Check troubleshooting section above
-2. Review ESPHome logs via USB or web interface
+2. Review ESPHome logs via USB or the ESPHome CLI
 3. Test components individually
 4. Document the issue with photos/logs
 5. Post in community forums with details

@@ -5,31 +5,20 @@ ESPHome-based control system for a Predator 5000 portable generator using an ESP
 ## Features
 
 - **Automated Start/Stop Sequences**: Complex two-button-press start sequence with retry logic
-- **Battery Monitoring**: Dual INA219 sensors for generator output and starter battery health
+- **Battery Monitoring**: INA3221 measurements for generator output and starter battery health
 - **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
 - **External Control Integration**: CerboGX/Victron Energy integration via GPIO
-- **Web Dashboard**: Standalone Progressive Web App (PWA) interface for monitoring and control
+- **Web Dashboard**: Controller-hosted interface for local monitoring, control, and generator profile setup
 
 ## Project Structure
 
 ```
 esphome/
 ├── predator5000-esphome.yaml    # Main ESPHome configuration
-├── secrets.yaml                  # Your credentials (not tracked, see secrets.yaml.example)
-└── secrets.yaml.example          # Template for credentials
+├── secrets.yaml.example        # Template for local credentials
+└── ui/                         # Embedded dashboard JavaScript and CSS
 
-webapp/
-├── index.html                    # Standalone PWA dashboard
-├── manifest.json                 # PWA manifest
-├── sw.js                         # Service worker for offline support
-└── ICON-INSTRUCTIONS.md          # Instructions for adding PWA icons
-
-Documentation/
-├── predator5000-install-guide.md
-├── battery-monitoring-guide.md
-├── external-control-guide.md
-├── dashboard-setup-guide.md
-└── DEPLOYMENT-GUIDE.md
+Documentation/                  # Installation, wiring and usage guides
 
 CHANGELOG.md                       # Project changelog
 ```
@@ -47,35 +36,34 @@ nano esphome/secrets.yaml  # Add your WiFi credentials and API keys
 ### 2. Compile and Upload
 
 ```bash
-# First time upload (via USB)
-esphome upload esphome/predator5000-esphome.yaml
-
-# Subsequent updates (via OTA)
+# Compile and upload (via USB on first install, or OTA for updates)
 esphome run esphome/predator5000-esphome.yaml
 ```
 
 ### 3. Access Dashboard
 
-- **Built-in Interface**: Navigate to `http://[DEVICE-IP]/` for basic ESPHome web interface
-- **PWA Dashboard**: Open `webapp/index.html` in a browser for full-featured control interface
+Open `http://<controller-ip>/` in a browser on the controller network. The controller serves the dashboard assets from firmware and provides live readings, generator controls, maintenance reminders, and settings.
+
+See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for profile setup and connection troubleshooting.
 
 ## Hardware
 
 - **Board**: ESP32-C6-DevKitC-1
 - **Framework**: ESP-IDF
 - **Relay Board**: Bevrlink 4-Channel 5V
-- **Sensors**: 2x INA219 (DC voltage/current monitoring)
-- **Generator**: Predator 5000 portable generator
+- **Sensors**: INA3221 (channel 1 generator output, channel 2 starter battery)
+- **Generator**: Predator 5000 portable generator. The dashboard guide also includes an [untested maintained two-wire configuration example](Documentation/dashboard-setup-guide.md#kohler-14resa-with-rdc2).
 
 ## Documentation
+
+Open [the interactive wiring guide](Documentation/wiring-guide.html) in a browser from your checkout. Choose your generator to trace each relay contact, or use **Propose a wiring profile** to prepare a GitHub issue. The guide runs offline; opening references and submitting an issue require internet access.
 
 See the [Documentation](Documentation/) folder for detailed guides:
 
 - **Installation**: Hardware wiring and first-time setup
-- **Battery Monitoring**: INA219 configuration and A0 bridge instructions
+- **Battery Monitoring**: INA3221 setup and wiring
 - **External Control**: CerboGX/Victron integration
-- **Dashboards**: Setup and usage instructions
-- **Deployment**: Quick deployment checklist
+- **Dashboard**: Controller access, profile setup, and troubleshooting
 
 ## Development
 

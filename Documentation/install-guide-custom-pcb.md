@@ -257,7 +257,7 @@ Generator wiring is **identical** to Bevrlink platform. See shared sections:
 4. Check ESPHome logs for I2C scan showing address 0x40
 
 ### Step 4: Relay Function Test
-1. Access web interface at `http://[IP]/`
+1. Open the embedded dashboard at `http://<controller-ip>/`
 2. Test each relay individually:
    - Press "Press Start Button" → K1 clicks
    - Toggle "Power Switch" → K3 clicks
@@ -420,7 +420,7 @@ All safety warnings from `install-guide-bevrlink.md` apply equally:
 6. Configure auto-shutdown timer (if desired)
 7. Set up Home Assistant integration (optional)
 
-See `dashboard-setup-guide.md` for web interface usage.
+Select the **Predator 5000** profile for the wiring in this guide. See the [dashboard setup guide](dashboard-setup-guide.md) for browser access, profile setup, and troubleshooting.
 
 ---
 

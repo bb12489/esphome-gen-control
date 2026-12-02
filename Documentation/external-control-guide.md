@@ -2,7 +2,7 @@
 ## Victron CerboGX & Energy Management Systems
 
 > **Applies to**: Both Bevrlink Board and Custom PCB platforms
-> GPIO15 external control interface is identical for both hardware options.
+> GPIO15 external control interface is identical for both hardware options. To configure the relays that control the generator itself, see the [dashboard profile setup](dashboard-setup-guide.md#set-the-generator-profile).
 
 ---
 
@@ -20,7 +20,6 @@ Your generator control system can now be controlled by **external energy managem
 **Control methods work together:**
 - Web dashboard
 - Home Assistant
-- Mobile app
 - **External dry contact relays** ← NEW!
 
 ---
@@ -289,7 +288,7 @@ Some systems have only one generator relay:
 
 **Option B: Manual stop**
 - Wire CerboGX start relay to GPIO15
-- Stop manually via web/app when needed
+- Stop manually from the controller dashboard when needed
 
 **Option C: SOC-based stop (in CerboGX)**
 - Use momentary relay mode

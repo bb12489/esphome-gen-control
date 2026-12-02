@@ -140,7 +140,7 @@ The generator uses a complex two-button-press start sequence requiring precise r
 1. **Pre-start checks**: Startup delay complete, battery voltage adequate, not already running, no failed-start lockout
 2. **Power-on relays**: K2 (kill circuit, NC/inverted) turns ON to open NC contact, K3 (run circuit) turns ON
 3. **First button press**: Brief K1 pulse powers the generator control panel
-4. **Second button press**: K1 held for configurable duration (default 3s) engages starter motor
+4. **Second button press**: K1 held for a fixed 500ms (the generator controls starter duration internally)
 5. **Verification**: DC output voltage sensor (INA3221 Channel 1) detects >10V when generator actually running
 6. **Retry logic**: Configurable attempts (default 2) with delays if start fails
 
@@ -173,6 +173,19 @@ The generator uses a complex two-button-press start sequence requiring precise r
 
 **Inverted logic on K2**: When relay OFF, NC contact connects (generator disabled). When relay ON, NC opens (generator can run).
 
+### Relay Profiles
+
+The persistent **Relay Profile** select (index stored in `relay_profile_index`, order must match the option list and the `*_profile` substitutions) reuses the same four relays:
+
+| Index | Profile | Relays |
+|---|---|---|
+| 0 | Predator 5000 (default) | Sequence above |
+| 1 | Maintained two-wire | K3 COM/NO held closed to run |
+| 2 | Momentary start and stop | K1 pulse start, K2 pulse stop (`Relay Pulse Duration`) |
+| 3 | Key switch (ignition + crank) | K2+K3 held while running, optional K4 preheat (`Key Switch Preheat Time`), K1 cranks until run confirmed or `Key Switch Crank Time` |
+
+Profile and timing changes are rejected unless `relay_settings_idle` holds (fresh stopped feedback, all relays off, no external request). Per-model wiring is in `Documentation/wiring-guide.html`.
+
 ### External Control Integration
 
 **Single GPIO, Two-Wire Control** (Victron CerboGX):
@@ -193,19 +206,9 @@ The generator uses a complex two-button-press start sequence requiring precise r
 
 ### Dashboard
 
-**Standalone PWA** (`webapp/index.html`): "ESP Generator Control" - A Progressive Web App that connects to the ESPHome API. Features include:
-- Browser-based interface (can be hosted or opened locally)
-- **Manual IP entry required** - user enters ESP32 IP address to connect
-- Auto-refresh and connection management
-- PWA capabilities (can be installed as an app with icon-512.png logo)
-- Full control and monitoring interface
-- Maintenance tracking with inline reset buttons
-- Real-time battery health and runtime statistics
-- Comprehensive input validation and error handling
+The controller serves the embedded dashboard at `http://<controller-ip>/` using the assets in `esphome/ui/`. It receives state updates from the same-origin `/events` stream and sends commands through the ESPHome HTTP API. Rebuild and upload the firmware to deploy asset changes.
 
-**Device Discovery Decision**: Automatic device discovery (mDNS, NetBIOS, hostname resolution) was tested extensively but **removed due to unreliable cross-platform/cross-browser compatibility**. The dashboard requires manual IP entry, which provides the most reliable connection method across all operating systems and browsers. Users should configure a static IP for their ESP32 device (either via router DHCP reservation or ESPHome manual_ip config) for consistent access.
-
-The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` for basic monitoring.
+See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for controller access and generator profiles.
 
 ## Critical Implementation Details
 
@@ -240,12 +243,11 @@ The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` 
 
 ### Adding New Sensor
 1. Define sensor in appropriate platform section
-2. Add to PWA dashboard (`webapp/index.html`) if needed
-3. Update API fetch calls if exposing via ESPHome web server
-4. Consider adding to status text_sensor for quick visibility
+2. Verify the sensor appears in the embedded dashboard when exposed via the web server
+3. Consider adding to status text_sensor for quick visibility
 
 ### Modifying Start Sequence
-1. Edit `start_sequence` script (line ~414)
+1. Edit the `start_sequence` script (each relay profile has its own branch; `shutdown_generator` mirrors it)
 2. Test retry logic thoroughly
 3. Second button press uses fixed 500ms delay (generator controls starter duration internally)
 4. Consider impact on `is_starting` flag and `start_attempt` counter
@@ -263,10 +265,8 @@ The ESP32 also provides a basic built-in web interface at `http://[DEVICE-IP]/` 
 4. Test with actual relay to verify bounce characteristics
 
 ### Dashboard Modifications
-1. **Do NOT add automatic device discovery** - unreliable across platforms/browsers
-2. Manual IP entry is the supported connection method
-3. All changes should maintain compatibility with direct IP connections
-4. Test across multiple browsers (Chrome, Firefox, Safari) and operating systems
+1. Edit embedded assets in `esphome/ui/`. Check that state and commands use same-origin ESPHome paths.
+2. Verify dashboard loading, live data, reconnection, and commands in a browser with a reachable controller.
 
 ## Hardware-Specific Notes
 
@@ -295,8 +295,7 @@ After configuration changes:
 - [ ] I2C scan shows 0x40 at boot (INA3221)
 - [ ] Battery voltage matches multimeter reading
 - [ ] Generator output voltage shows 0V when off, >10V when running
-- [ ] Web server loads at `http://[IP]/`
-- [ ] Standalone PWA dashboard accessible and connects via manual IP entry (`webapp/index.html`)
+- [ ] Embedded dashboard loads and receives updates at `http://<controller-ip>/`
 - [ ] Start sequence completes successfully
 - [ ] Hour meter increments during runtime
 - [ ] External control responds (if wired)
@@ -312,8 +311,7 @@ After configuration changes:
 ### Shared Guides (Both Platforms)
 - `Documentation/battery-monitoring-guide.md`: INA3221 R010 installation and wiring guide
 - `Documentation/external-control-guide.md`: CerboGX integration, two-wire control wiring
-- `Documentation/dashboard-setup-guide.md`: Dashboard setup and usage (manual IP entry)
-- `Documentation/DEPLOYMENT-GUIDE.md`: Quick deployment steps
+- `Documentation/dashboard-setup-guide.md`: Embedded dashboard setup and generator profiles
 
 ### Project Documentation
 - `CHANGELOG.md`: Project changelog
@@ -327,4 +325,3 @@ After configuration changes:
 
 - **v0.1.0-alpha.3**: Last stable release before device discovery experiments
 - Device discovery features (mDNS, NetBIOS, auto-detection) were tested in later commits but removed due to inconsistent cross-platform behavior
-- Current approach: Manual IP entry with static IP recommendation
