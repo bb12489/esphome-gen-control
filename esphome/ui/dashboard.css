@@ -96,6 +96,8 @@ h1, h2, h3, p { margin: 0; }
 svg { display: block; flex: none; }
 
 /* Header */
+/* The full-bleed header is sized with vw, which includes the scrollbar; clip the few pixels instead of scrolling. */
+html, body { overflow-x: clip; }
 .masthead {
   position: sticky;
   top: 0;

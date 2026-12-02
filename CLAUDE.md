@@ -189,38 +189,37 @@ The persistent **Relay Profile** select (index stored in `relay_profile_index`, 
 
 Profile and timing changes are rejected unless `relay_settings_idle` holds (fresh stopped feedback, all relays off, no external request). Per-model wiring data is in `Documentation/wiring-profiles.json` (schema 1). The dashboard's Wiring guide tab syncs it from GitHub `main`, and `Documentation/wiring-guide.html` loads the same dashboard script in guide-only mode. After editing the JSON, run `python3 scripts/embed_wiring_data.py` to refresh the built-in fallback in `esphome/ui/dashboard.js` (`--check` verifies it).
 
-### External Control Integration
+### Automatic Sources and Run Arbitration
 
-**Single GPIO, Two-Wire Control** (Victron CerboGX, inverter relay):
-- **GPIO15** (pull-up, inverted) connects to relay NO terminal; binary sensor "Auto-Start Contact" (id `external_start_request`, shown Open/Closed)
-- Wiring: CerboGX relay COM → Bevrlink GND, CerboGX relay NO → GPIO15
-- Hardware debounce only 100ms; the steady time is firmware logic in `auto_start_tick` (1 s interval)
-- Closed for `Auto-Start Contact Steady Time` (default 10 s) → `auto_start_request`; open that long after a confirmed closure → `auto_stop_request`
-- Startup delay and fresh feedback checks prevent starts during ESP32 boot; a contact held through boot starts once the delay + steady time pass
+Five automatic sources can start the generator. All of them start **only** through `auto_start_request(source)` with a lower-case source phrase, which ends up in `start_source`, the activity log and Run Summary:
 
-**Automatic-source entry points** (reuse these for battery run, schedule, Cerbo over WiFi):
-- `auto_start_request(source)`: cancels a pending automatic stop, then presses `start_generator_button` (all start guards and the failed-start lockout apply). One attempt per request.
-- `auto_stop_request(source)`: sets `auto_stop_pending`; `auto_start_tick` performs the stop after `Auto-Start Minimum Run` (from confirmed running, `session_start_time`) plus `Auto-Start Cooldown`. Re-closing the contact or `auto_start_request` cancels it.
-- Manual Stop, auto-shutdown and safety stops call `shutdown_generator` directly and are never delayed. A manual stop clears the pending stop.
-- State: globals `contact_since_ms`, `contact_confirmed`, `auto_stop_pending`, `auto_stop_request_ms`, `auto_stop_source`; text sensor "Auto-Start Status"; numbers "Auto-Start Contact Steady Time" / "Auto-Start Minimum Run" / "Auto-Start Cooldown" (persisted).
-- Source phrases are lower case (`"external contact"`; later `"battery charge"`, `"schedule"`, `"exercise run"`, `"cerbo"`). Pass the phrase as `source`; it ends up in the activity log and Run Summary.
+| Source phrase | Trigger | Blocked by |
+|---|---|---|
+| `"external contact"` | GPIO15 "Auto-Start Contact" closed for `Auto-Start Contact Steady Time` (default 10 s), checked in `auto_start_tick` (1 s) | travel mode; quiet hours only if "Quiet Hours Also Block Solar Auto-Start" is on |
+| `"cerbo"` | Cerbo GX relay over MQTT (`cerbo-link.yaml`, `cerbo_tick`) | same as the contact |
+| `"battery charge"` | `battery_charge_tick`: `battery_voltage` below "Battery Charge Start Voltage" for "Battery Charge Delay" while confirmed stopped | travel mode, quiet hours, startup delay, lockout, below 10.5 V, invalid reading, 6 h limit |
+| `"schedule"` / `"exercise run"` | `schedule_tick`: slot time reached within 3 minutes, clock valid | travel mode, quiet hours, no clock; exercise also skipped if it ran in the last 7 days |
+
+- **Travel mode** is checked in every caller (so each can log once) and again in `auto_start_request` as the backstop. **Quiet hours**: `quiet_auto_blocked` gates battery, schedule and exercise (also while the clock is unknown if Quiet Hours is on); `quiet_solar_blocked` gates the contact and Cerbo and needs the solar switch. `auto_start_request` repeats both checks. A blocked contact or Cerbo closure is not latched: it starts when the block ends while still closed. A blocked schedule/exercise occurrence is skipped (a "Once" slot is used up), never made up.
+- **One attempt per closure**: the contact and Cerbo each latch (`contact_confirmed`, `cerbo_confirmed`) until the next open.
+- **Entry points**: `auto_start_request(source)` drops any pending or deferred automatic stop (unless blocked) and presses `start_generator_button`, so startup delay, confirmed-stopped feedback and the failed-start lockout all apply. `auto_stop_request(source)` is the only way an automatic source stops the generator; Manual Stop, auto-shutdown, start-failed and safety stops call `shutdown_generator(reason)` directly and are never delayed or arbitrated. A manual stop leaves nothing pending.
+- **Arbitration (final rules)**: a source "holds" the run while it needs it: contact (`contact_confirmed` and closed, or open for less than the steady time), Cerbo (`cerbo_holding`, which also lasts through the 10-minute link-lost wait), battery charge (`charge_run_active`), schedule/exercise (`sched_holds_run`: a slot's run time has not ended). `auto_stop_request(source)` is ignored for stopping purposes while **any other** source holds (`run_held_by_other`); the release is remembered as `auto_stop_deferred` with `auto_stop_source`. Every second `auto_start_tick` (1) drops a pending/deferred stop if the generator already stopped, (2) turns a pending stop back into a deferred one if another source started holding, and (3) turns a deferred stop into a real pending stop once nobody holds. The pending stop then waits for `Auto-Start Minimum Run` (counted from confirmed running) plus `Auto-Start Cooldown`, and `shutdown_generator(auto_stop_source)` runs. Result: the generator stops only when every source has released; a source's own timer never stops a run another source still needs. Sources that only joined a running generator (schedule on a manually started run) never stop it themselves (`sched_owns_run`). A charge run whose time ends while the contact is steady-closed is "handed over" without a stop request.
+- **Stop reason**: the source phrase of the request that finally stopped it (`"external contact"`, `"battery charge"`, `"schedule"`, `"exercise run"`, `"cerbo"`, `"cerbo link lost"`), or `"manual"`, `"auto-shutdown"`, `"start failed"`, `"stopped on its own"`.
+- State: globals `contact_since_ms`, `contact_confirmed`, `auto_stop_pending`, `auto_stop_deferred`, `auto_stop_request_ms`, `auto_stop_source`; text sensor "Auto-Start Status"; numbers "Auto-Start Contact Steady Time" / "Auto-Start Minimum Run" / "Auto-Start Cooldown" (persisted). The contact wiring is GPIO15 (pull-up, inverted), COM to GND and NO to GPIO15, 100 ms hardware debounce.
+
+**Battery charge run details**: one run per 6 h (`charge_has_run`, not kept across reboots); no start below 10.5 V or when the reading is missing, NaN or below 1 V; a crank sag never counts because the timer only runs while confirmed stopped; run time is measured from confirmed running and the cooldown comes on top. `charge_block_code`: 1 too low, 2 six-hour limit, 3 startup delay/lockout, 4 invalid reading, 5 travel mode, 6 quiet hours.
+
+**Schedules**: time is `sntp` (`sntp_time`, used by all logic) plus `homeassistant`; zone from the `timezone` substitution (default UTC). No RTC, so `${clock_valid}` is false after boot until a sync and `schedule_tick` does nothing. Slots fire only within 3 minutes after their start time (persisted `sched_fired` epoch minutes). `exercise_last_long_run` is set in the `generator_running` on_release lambda.
+
+**Cerbo link** (`esphome/cerbo-link.yaml`, a package): `mqtt:` client (`enable_on_boot: false`, no discovery, no topic prefix), "Cerbo Link" switch (default off, restored), 30 s `R/<portalId>/keepalive`, `cerbo_tick` (1 s) following `N/<portalId>/system/0/Relay/<n>/State`. Broker, port, Portal ID and relay come from the `cerbo_*` substitutions. Fresh = link on, MQTT connected, parsed 0/1 value younger than 90 s; data is cleared on every connect; missing, stale or unparsable data is never "closed" and never starts. Link or data lost while holding: keep running 10 min, then `auto_stop_request("cerbo link lost")` (still subject to arbitration). The relay topic is not yet verified on a live Cerbo. Docs: `Documentation/external-control-guide.md`.
 
 ### Start Source, Travel Mode, Armed Indicator and Activity Log
 
 - **Start source**: `start_generator_button` copies global `next_start_source` into `start_source` when its guards pass. `auto_start_request` sets `next_start_source` just before pressing the button and resets it to `"manual"` right after, so everything else (dashboard, Home Assistant, `Press Start Button`, `Power Switch`) is `"manual"`. ESPHome gives a button press no origin, so the dashboard and Home Assistant cannot be told apart. A generator that reports running while `is_starting` is false (found running after a reboot, or started at the generator) gets `"detected"`.
-- **Stop reason**: `shutdown_generator` takes a `reason` parameter (`"manual"`, `"auto-shutdown"`, `"start failed"`, or the automatic source). `stop_reason` is kept until the run ends; `last_stop_reason` and `last_run_ms` feed "Run Summary" (text sensor, 1 s, only publishes on change).
-- **Travel Mode** (switch `travel_mode`, `RESTORE_DEFAULT_OFF`): `auto_start_request` refuses every automatic start, and `auto_start_tick` does not confirm a closed contact while it is on (so the contact path never reaches `auto_start_request`). Manual starts and a running generator are untouched; a pending automatic stop still happens. Turning it off with the contact closed and not yet confirmed restarts the contact steady time, then the normal path starts. Every new automatic source must go through `auto_start_request`.
-- **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`). Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min` or `Feedback lost`.
-- **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` holds 0 until a time component exists: change the `event_epoch_now` substitution to its timestamp. Call `log_event` for any new automatic source's events.
-
-### Cerbo Link (MQTT over WiFi)
-
-`esphome/cerbo-link.yaml` is a package included by the main config (`packages:`). It adds an `mqtt:` client (`enable_on_boot: false`, no discovery, no default topic prefix) next to the native API, a "Cerbo Link" switch (default off, restored), a 30 s `R/<portalId>/keepalive` publish, and `cerbo_tick` (1 s) which follows `N/<portalId>/system/0/Relay/<n>/State`. Broker, port, Portal ID and relay come from the `cerbo_*` substitutions.
-- Fresh closed relay → `auto_start_request("Cerbo")` once per closure (`cerbo_confirmed`); fresh open → `auto_stop_request("Cerbo")`. "Fresh" = link on, MQTT connected, parsed 0/1 value younger than 90 s; data is cleared on every connect. Missing, stale or unparsable data is never "closed".
-- Link or data lost while `cerbo_holding` → keep running, then `auto_stop_request("Cerbo link lost")` after 10 min.
-- Arbitration lives in `auto_stop_request`: a "Cerbo*" stop is ignored while the contact is closed and confirmed; a contact stop is ignored while `cerbo_holding`.
-- Task 2 hooks (travel mode, quiet hours, activity log, run summary) are marked `# INTEGRATION(task2):` in `cerbo-link.yaml`.
-- Docs: `Documentation/external-control-guide.md` ("Cerbo over WiFi").
+- **Stop reason**: `shutdown_generator` takes a `reason` parameter. `stop_reason` is kept until the run ends; `last_stop_reason` and `last_run_ms` feed "Run Summary" (text sensor, 1 s, only publishes on change).
+- **Travel Mode** (switch `travel_mode`, `RESTORE_DEFAULT_OFF`): blocks every automatic start (see above). Manual starts and a running generator are untouched; a pending automatic stop still happens. Turning it off with the contact closed and not yet confirmed restarts the contact steady time. Every new automatic source must go through `auto_start_request`.
+- **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`), and not `quiet_solar_blocked`. Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min`, `Feedback lost`, `Quiet hours until HH:MM` (armed stays on unless the solar block is on; the note says battery/schedule/exercise are held) or `Clock not set — schedules paused` (only while quiet hours, schedules or exercise are enabled; armed stays on because the contact still works).
+- **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` stores the real timestamp from `event_epoch_now` when the clock is valid, else 0; the dashboard still shows relative ages. Every automatic source logs its events (due/skipped/blocked, low battery, too low to start, Cerbo relay closed/opened/link lost/recovered/link-lost stop, run complete).
 
 ### Hour Meter & Maintenance Tracking
 
@@ -352,17 +351,3 @@ After configuration changes:
 
 - **v0.1.0-alpha.3**: Last stable release before device discovery experiments
 - Device discovery features (mDNS, NetBIOS, auto-detection) were tested in later commits but removed due to inconsistent cross-platform behavior
-
-## Battery Charge Run
-
-Script `battery_charge_tick` (1 s interval) starts a run via `auto_start_request("Battery charge")` when `battery_voltage` stays below "Battery Charge Start Voltage" for "Battery Charge Delay" while confirmed stopped. No start below 10.5 V or on invalid reading; one run per 6 h. At run end: contact confirmed closed hands over, else `auto_stop_request`. `auto_start_tick` skips contact stops while `charge_run_active`. Globals `charge_*`; `INTEGRATION(task2)` comments mark travel mode, activity log and run summary hooks.
-
-## Schedules, Exercise Run and Quiet Hours
-
-- Time: `sntp` (`sntp_time`, used by all logic) plus `homeassistant`; zone from the `timezone` substitution (default UTC). No RTC, so `${clock_valid}` is false after boot until a sync.
-- `schedule_tick` (1 s interval) fires Exercise (index 0) and Schedule 1/2 within 3 minutes after their start, tracked by persisted `sched_fired` epoch minutes. Starts use `auto_start_request("Exercise"|"Schedule")`; the end uses `auto_stop_request("Schedule")` only if the run started from idle (`sched_owns_run`) and the contact doesn't still want it. `sched_holds_run` makes `auto_stop_request` ignore other stop requests while a scheduled run is in progress.
-- `quiet_hours_active` binary sensor; substitutions `quiet_auto_blocked` (also true with no clock) and `quiet_solar_blocked` (needs the "Quiet Hours Also Block Solar Auto-Start" switch) gate automatic sources and the contact respectively.
-- `exercise_last_long_run` is set in the `generator_running` on_release lambda.
-- Pending hooks are marked `INTEGRATION(task2)` / `INTEGRATION(task3)` in the YAML.
-
-See also the user guide section in `Documentation/dashboard-setup-guide.md`.

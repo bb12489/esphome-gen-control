@@ -268,7 +268,7 @@ The system uses **intelligent priority handling:**
 - **Run Summary** shows the start source (`Started by external contact · running 38 min`) and the last run (`Stopped · last run 1.2 h (external contact)`)
 - **Activity Latest** and **Activity Log 1–4** keep the last 20 events (RAM only, cleared on reboot); the dashboard shows them in its Activity panel
 - Logs show `Automatic start requested by external contact` and `Automatic stop requested by ...`
-- **Battery Charge Status** and `Automatic start requested by Battery charge` log lines show battery charge runs (see Battery Charge Run below)
+- **Battery Charge Status** and the log line `Automatic start requested by battery charge` show battery charge runs (see Battery Charge Run below)
 
 **Useful for:**
 - Debugging integration
@@ -598,9 +598,15 @@ Victron's `dbus-flashmq` stops publishing topics after 60 s without a keepalive,
 - Turning **Cerbo Link** off releases a held request like an open relay.
 - Manual **Stop generator**, the auto-shutdown timer and safety stops are never delayed.
 
-### Both sources at once (arbitration)
+### Several sources at once (arbitration)
 
-Either source can request a run. A stop is requested only when **both** have released: while the Cerbo relay is closed, the contact opening does not stop the generator, and while the contact is closed (and had been confirmed), an open Cerbo relay or the 10-minute link-lost stop does not stop it. When the last source releases, the normal minimum run and cooldown apply. A start request from either source cancels a pending stop.
+The contact, the Cerbo link, the battery charge run, schedules and the exercise run can all ask for a run. The generator stops only when **every** source has released:
+
+- A source "holds" the run while it needs it: the contact while closed (and acted on), the Cerbo while its relay is closed or during the 10-minute link-lost wait, the battery charge run during its run time, a schedule or exercise run during its duration.
+- When a source releases while another still holds, the stop is **deferred** (Auto-Start Status: "Stop waiting for another source to release"). As soon as the last holder lets go, the normal minimum run and cooldown apply and the generator stops. The stop reason is the source that released last.
+- A start request from any source cancels a pending or deferred stop. A source that only joined a run it did not start (for example a schedule on a manually started generator) never stops it.
+- **Travel mode** blocks all of them. **Quiet hours** block the battery run, schedules and exercise run, and block the contact and Cerbo only with "Quiet Hours Also Block Solar Auto-Start". A blocked contact or Cerbo closure starts the generator when the block ends while it is still closed.
+- Manual **Stop generator**, the auto-shutdown timer and safety stops are never delayed or deferred.
 
 ### Dashboard
 
@@ -662,21 +668,9 @@ An optional automatic run that charges the generator's own starter battery (INA3
 | **Battery Charge Run Time** | 30 min | 10-240 min |
 
 - The voltage must stay below the start voltage for the delay **while the generator is confirmed stopped**; a crank sag never counts and resets the timer.
-- Startup delay and failed-start lockout hold the run back like any automatic start. Travel mode will block it once available.
+- Startup delay, failed-start lockout, travel mode and quiet hours (also while the clock is unknown if Quiet Hours is on) hold the run back like any automatic start; it starts when the block ends if the battery is still low.
 - Below about 10.5 V, or with an invalid reading (missing, NaN, below 1 V), no start is attempted ("battery too low to start" is logged). At most one run per 6 hours (not kept across reboots).
-- Stop arbitration: after the run time, if the Auto-Start Contact is confirmed closed the run is **handed over** (no stop; the contact stops it when it opens). Otherwise `auto_stop_request` is used, so Auto-Start Minimum Run and Cooldown apply (about 2 extra minutes by default). An opening contact does not cut a charge run short. A manual stop ends it.
+- Stop arbitration: after the run time, the run is released like any other source (see [Several sources at once](#several-sources-at-once-arbitration)). If the Auto-Start Contact is confirmed closed the run is **handed over** (no stop; the contact stops it when it opens). Otherwise `auto_stop_request` is used, so Auto-Start Minimum Run and Cooldown apply (about 2 extra minutes by default). An opening contact does not cut a charge run short. A manual stop ends it.
 - **Battery Charge Status** and **Auto-Start Status** show the state in Live readings; settings are in the dashboard's **Battery charge run** panel.
 
-## Schedules, exercise run and quiet hours
-
-**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
-
-**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
-
-**Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "Exercise" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
-
-**Schedules.** Two slots, each with Enabled, Days (Every day, Weekdays, Weekends, or one weekday), Start Time, Duration and Repeat ("Repeat weekly" or "Once"). Presets keep the entity count low. A "Once" slot turns itself off after its occurrence, even if skipped. Source is "Schedule". A run may cross midnight. Slots only fire within 3 minutes after their start time and never retroactively. The Auto-Start Minimum Run and Cooldown also apply to the scheduled stop, so a short run can last a few minutes longer.
-
-**Quiet hours.** "Quiet Hours" (default off) with a start and end time (may cross midnight; equal times mean no quiet period). Quiet hours block automatic starts from the battery charge run, schedules and exercise (skipped, not delayed). The external solar contact is **not** blocked by default because the inverter may need power. Turn on "Quiet Hours Also Block Solar Auto-Start" to defer contact starts until quiet hours end. A running generator is never stopped by quiet hours. While the clock is unknown, quiet hours count as active for battery, schedule and exercise starts.
-
-The dashboard shows "Schedule Status" (for example "Quiet hours until 07:00") and "Next Scheduled Run" (for example "Sat 09:00 (Exercise run)").
+Schedules, the exercise run and quiet hours are described in the [dashboard setup guide](dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).

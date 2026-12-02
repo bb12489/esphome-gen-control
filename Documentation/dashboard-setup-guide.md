@@ -52,11 +52,11 @@ Under the big status, the dashboard shows a **Run Summary** line and an auto-sta
 
 ### Travel / storage mode
 
-The **Travel / storage mode — blocks all automatic starts** switch sits next to the start and stop buttons (entity **Travel Mode**, off by default and remembered across reboots). While it is on, no automatic source can start the generator: today that is the auto-start contact, later battery charge, schedule and Cerbo. A held contact is noted in the activity log and ignored. It does not block **Start generator** on the dashboard or in Home Assistant, and it does not stop a generator that is already running (an open contact still stops a generator that the contact started). Turning it on drops any contact countdown. Turning it off with the contact still closed restarts the steady time, then the generator starts by the normal rules (startup delay, fresh stopped feedback, failed-start lockout). Switch it on before storing or transporting the generator with the controller powered.
+The **Travel / storage mode — blocks all automatic starts** switch sits next to the start and stop buttons (entity **Travel Mode**, off by default and remembered across reboots). While it is on, no automatic source can start the generator: the auto-start contact, the Cerbo link, the battery charge run, schedules and the exercise run. A held contact is noted in the activity log and ignored. It does not block **Start generator** on the dashboard or in Home Assistant, and it does not stop a generator that is already running (an open contact still stops a generator that the contact started). Turning it on drops any contact countdown. Turning it off with the contact still closed restarts the steady time, then the generator starts by the normal rules (startup delay, fresh stopped feedback, failed-start lockout). Switch it on before storing or transporting the generator with the controller powered.
 
 ### Activity
 
-The collapsible **Activity** panel lists the last 20 events, newest first, with times such as “12 min ago”: start requested (with its source), start confirmed (with the attempt number), start failed and the lockout, stop requested (with its reason), stop confirmed, travel mode on or off, output feedback lost or restored, and low battery warnings. The log lives in the controller's memory and **clears when the controller restarts**. Times are relative to now, because the controller has no clock yet. In Home Assistant the same data is in **Activity Latest** and **Activity Log 1** to **4** (diagnostic entities, five lines each).
+The collapsible **Activity** panel lists the last 20 events, newest first, with times such as “12 min ago”: start requested (with its source), start confirmed (with the attempt number), start failed and the lockout, stop requested (with its reason), stop confirmed, travel mode on or off, output feedback lost or restored, and low battery warnings. The log lives in the controller's memory and **clears when the controller restarts**. Times are shown relative to now. The controller also stores the real time with each event once its clock is set. In Home Assistant the same data is in **Activity Latest** and **Activity Log 1** to **4** (diagnostic entities, five lines each).
 
 ### Cerbo Link
 
@@ -67,6 +67,22 @@ Under **Controller settings**, the **Cerbo Link** switch (default off) makes the
 This is an untested configuration example for the **Maintained two-wire** profile. Kohler documents a remote switch across terminals 3 and 4 on the **14RESA with the RDC2 controller**. In AUTO mode, closing and holding the circuit requests a start and continued operation, and opening it requests a stop. That is the contact behavior of this profile. [Kohler operation manual TP-6804, §2.4.3](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=24) · [§2.4.9](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=26)
 
 Kohler specifies at least two minutes of unloaded operation for cooldown when using the remote switch and describes separate transfer-switch behavior, including the RXT interface. Have a qualified installer verify the exact unit, transfer-switch arrangement, contact ratings, and a suitable low-voltage run feedback source before connecting a controller. Keep generator AC off the INA3221 inputs. The Predator installation diagrams apply to the Predator 5000. [Kohler operation manual TP-6804, §2.4](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=24)
+
+## Schedules, exercise run and quiet hours
+
+**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
+
+**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
+
+**Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "exercise run" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
+
+**Schedules.** Two slots, each with Enabled, Days (Every day, Weekdays, Weekends, or one weekday), Start Time, Duration and Repeat ("Repeat weekly" or "Once"). Presets keep the entity count low. A "Once" slot turns itself off after its occurrence, even if skipped. Source is "schedule". A run may cross midnight. Slots only fire within 3 minutes after their start time and never retroactively. The Auto-Start Minimum Run and Cooldown also apply to the scheduled stop, so a short run can last a few minutes longer.
+
+**Quiet hours.** "Quiet Hours" (default off) with a start and end time (may cross midnight; equal times mean no quiet period). Quiet hours block automatic starts from the battery charge run, schedules and exercise (skipped, not delayed). The external solar contact is **not** blocked by default because the inverter may need power. Turn on "Quiet Hours Also Block Solar Auto-Start" to defer contact starts until quiet hours end. A running generator is never stopped by quiet hours. While the clock is unknown, schedules and the exercise run never start, and the battery charge run is held back too if **Quiet Hours** is switched on (it cannot tell whether it is quiet). Quiet hours never block the contact or Cerbo link while the clock is unknown.
+
+**Auto-Start Armed Reason** (the chip under the status) says "Quiet hours until 07:00" or "Clock not set — schedules paused" as a note while the contact is still armed. **Travel mode** also blocks schedules and the exercise run (the occurrence is skipped and logged). The dashboard shows "Schedule Status" (for example "Quiet hours until 07:00") and "Next Scheduled Run" (for example "Sat 09:00 (Exercise run)").
+
+When several sources want the generator at once, it stops only after all of them have released; see [Several sources at once](external-control-guide.md#several-sources-at-once-arbitration).
 
 ## Troubleshooting
 
@@ -85,17 +101,3 @@ Keep the controller on a trusted network. The supplied web server configuration 
 ### Battery charge run
 
 The **Battery charge run** panel holds the switch and the start voltage, delay and run time settings. **Battery Charge Status** shows e.g. "Battery low (11.8 V), run in 7 min", "Charging, 22 min left" or "Held back by 6 h limit". See the [external control guide](external-control-guide.md#battery-charge-run-starter-battery).
-
-## Schedules, exercise run and quiet hours
-
-**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
-
-**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
-
-**Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "Exercise" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
-
-**Schedules.** Two slots, each with Enabled, Days (Every day, Weekdays, Weekends, or one weekday), Start Time, Duration and Repeat ("Repeat weekly" or "Once"). Presets keep the entity count low. A "Once" slot turns itself off after its occurrence, even if skipped. Source is "Schedule". A run may cross midnight. Slots only fire within 3 minutes after their start time and never retroactively. The Auto-Start Minimum Run and Cooldown also apply to the scheduled stop, so a short run can last a few minutes longer.
-
-**Quiet hours.** "Quiet Hours" (default off) with a start and end time (may cross midnight; equal times mean no quiet period). Quiet hours block automatic starts from the battery charge run, schedules and exercise (skipped, not delayed). The external solar contact is **not** blocked by default because the inverter may need power. Turn on "Quiet Hours Also Block Solar Auto-Start" to defer contact starts until quiet hours end. A running generator is never stopped by quiet hours. While the clock is unknown, quiet hours count as active for battery, schedule and exercise starts.
-
-The dashboard shows "Schedule Status" (for example "Quiet hours until 07:00") and "Next Scheduled Run" (for example "Sat 09:00 (Exercise run)").

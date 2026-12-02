@@ -8,7 +8,9 @@ ESPHome-based control system for a Predator 5000 portable generator using an ESP
 - **Battery Monitoring**: INA3221 measurements for generator output and starter battery health
 - **Battery Charge Run** (optional): automatically runs the generator to recharge a low starter battery; see the [external control guide](Documentation/external-control-guide.md#battery-charge-run-starter-battery)
 - **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
-- **External Control Integration**: CerboGX/Victron Energy integration via GPIO
+- **External Control Integration**: CerboGX/Victron Energy integration via a GPIO contact or over WiFi (MQTT, optional "Cerbo Link")
+- **Schedules, Exercise Run and Quiet Hours** (optional): weekly exercise run, two schedule slots, NTP/Home Assistant clock; see the [dashboard setup guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours)
+- **Run arbitration**: contact, Cerbo, battery charge and schedules share one rule: the generator stops only after every source has released; see the [external control guide](Documentation/external-control-guide.md#several-sources-at-once-arbitration)
 - **Web Dashboard**: Controller-hosted interface for monitoring, control, run summary, auto-start armed indicator, travel / storage mode, activity log, and generator profile setup
 
 ## Project Structure
@@ -77,17 +79,3 @@ This project is provided as-is for personal use.
 ## Safety Warning
 
 ⚠️ This system controls a gasoline-powered generator. Ensure proper ventilation, never operate indoors, and follow all manufacturer safety guidelines. Test thoroughly before relying on automated control.
-
-## Schedules, exercise run and quiet hours
-
-**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
-
-**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
-
-**Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "Exercise" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
-
-**Schedules.** Two slots, each with Enabled, Days (Every day, Weekdays, Weekends, or one weekday), Start Time, Duration and Repeat ("Repeat weekly" or "Once"). Presets keep the entity count low. A "Once" slot turns itself off after its occurrence, even if skipped. Source is "Schedule". A run may cross midnight. Slots only fire within 3 minutes after their start time and never retroactively. The Auto-Start Minimum Run and Cooldown also apply to the scheduled stop, so a short run can last a few minutes longer.
-
-**Quiet hours.** "Quiet Hours" (default off) with a start and end time (may cross midnight; equal times mean no quiet period). Quiet hours block automatic starts from the battery charge run, schedules and exercise (skipped, not delayed). The external solar contact is **not** blocked by default because the inverter may need power. Turn on "Quiet Hours Also Block Solar Auto-Start" to defer contact starts until quiet hours end. A running generator is never stopped by quiet hours. While the clock is unknown, quiet hours count as active for battery, schedule and exercise starts.
-
-The dashboard shows "Schedule Status" (for example "Quiet hours until 07:00") and "Next Scheduled Run" (for example "Sat 09:00 (Exercise run)").

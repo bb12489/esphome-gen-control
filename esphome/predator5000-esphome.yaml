@@ -35,7 +35,7 @@ substitutions:
   charge_run_ms: "static_cast<uint32_t>(id(charge_run_time).state * 60000.0f)"
   charge_min_start_volts: "10.5f"
   charge_rate_limit_ms: "21600000u"
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # Local time zone for schedules and quiet hours: an IANA name ("America/Denver") or a POSIX TZ string.
   timezone: "UTC"
   clock_valid: "id(sntp_time).now().is_valid()"
@@ -50,7 +50,8 @@ substitutions:
   # true while any OTHER automatic source still needs the generator. Source phrases are lower case:
   # "external contact", "battery charge", "schedule", "exercise run", "cerbo" (the link-lost stop is "cerbo link lost").
   run_held_by_other: >-
-    ((source != "external contact" && ${contact_closed} && id(contact_confirmed)) ||
+    ((source != "external contact" && id(contact_confirmed) &&
+      (${contact_closed} || millis() - id(contact_since_ms) < ${auto_steady_ms})) ||
      (source.rfind("cerbo", 0) != 0 && id(cerbo_holding)) ||
      (source != "battery charge" && id(charge_run_active)) ||
      (source != "schedule" && source != "exercise run" && id(sched_holds_run)))
@@ -180,7 +181,7 @@ interval:
     then:
       - script.execute: refresh_activity_log
 
-  # Schedules, exercise run and quiet hours (Task 5). Does nothing until the clock is valid.
+  # Schedules, exercise run and quiet hours. Does nothing until the clock is valid.
   - interval: 1s
     then:
       - script.execute: schedule_tick
@@ -257,7 +258,7 @@ globals:
     restore_value: yes
     initial_value: '0'
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # Entries are 0 = Exercise Run, 1 = Schedule 1, 2 = Schedule 2.
   # Epoch minute of the last occurrence handled (fired or skipped); survives reboots so a reboot inside the
   # start window cannot start a second run.
@@ -510,7 +511,7 @@ switch:
     restore_mode: ALWAYS_OFF
     internal: true
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # All default OFF and restore their last state. Nothing runs until the clock is valid.
   - platform: template
     name: "Exercise Run"
@@ -663,7 +664,7 @@ select:
           else:
             - logger.log: "Relay profile change rejected - generator must be confirmed idle"
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # Option order matters: schedule_tick maps the index to days of the week.
   - platform: template
     name: "Exercise Day"
@@ -928,7 +929,7 @@ number:
     restore_value: true
     mode: box
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   - platform: template
     name: "Exercise Duration"
     id: exercise_duration
@@ -1561,7 +1562,7 @@ script:
       - if:
           condition:
             lambda: |-
-              // Task 5: with "Quiet Hours Also Block Solar Auto-Start" on, a closed contact waits for quiet hours to end.
+              // With "Quiet Hours Also Block Solar Auto-Start" on, a closed contact waits for quiet hours to end.
               return ${contact_closed} && !id(contact_confirmed) && id(startup_delay_complete) && !${quiet_solar_blocked} &&
                      ${output_feedback_fresh} && millis() - id(contact_since_ms) >= ${auto_steady_ms};
           then:
@@ -1828,7 +1829,7 @@ script:
                 id: log_event
                 msg: "Charge run handed to the contact"
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # Runs every second. Does nothing at all while the clock is not valid (no NTP/Home Assistant sync yet), so
   # no scheduled, exercise or quiet-hours logic can start the generator. Slots fire only in the first 3 minutes
   # after their start time and never retroactively. Starts go through auto_start_request, stops through
@@ -2265,7 +2266,7 @@ text_sensor:
       }
       return {"Armed, battery OK"};
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   - platform: template
     name: "Controller Time"
     id: controller_time
@@ -2641,7 +2642,7 @@ binary_sensor:
       then:
         - logger.log: "Generator stopped - updating hour meter"
         - script.stop: check_auto_shutdown
-        # Task 5: remember when a run at least as long as the exercise duration ended (clock must be valid).
+        # remember when a run at least as long as the exercise duration ended (clock must be valid).
         - lambda: |-
             const auto now = id(sntp_time).now();
             if (id(last_running_state) && now.is_valid() &&
@@ -2664,7 +2665,7 @@ binary_sensor:
               - script.execute: save_runtime
               - lambda: 'id(last_running_state) = false;'
 
-  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # --- Schedules, exercise run and quiet hours ---
   # ON while Quiet Hours is enabled and the local time is inside the window (may cross midnight; equal times = never).
   - platform: template
     name: "Quiet Hours Active"
@@ -2784,7 +2785,7 @@ binary_sensor:
             id(contact_since_ms) = millis();
             id(travel_block_logged) = false;
 
-# --- Schedules, exercise run and quiet hours (Task 5) ---
+# --- Schedules, exercise run and quiet hours ---
 # Time comes from NTP (primary) with Home Assistant as a second source. There is no RTC on the Bevrlink
 # board, so the clock is unknown after every reboot until the first sync; schedules stay paused until then.
 # Set the zone with the `timezone` substitution at the top of this file. When Home Assistant provides its
