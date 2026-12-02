@@ -24,6 +24,8 @@ The dashboard shows the starter battery, generator output, runtime, and controll
    | Cummins Onan HGJBB-112xA, Honda EU3000is, Generac GP6500E, Champion 100165 | Momentary start and stop |
    | Honda EU7000is, Yamaha EF4500iSDE, Kubota GL11000-USA | Key switch |
 
+   > **Only the Predator 5000 has been tested and confirmed working.** The other models are mapped from OEM manuals and installation drawings but are untested on hardware, so verify every connection with a meter and the generator's manual before running it.
+
    If your generator isn't listed, choose **Other (choose Relay Profile)** and select the **Relay Profile** that matches its control interface. Choosing a profile by hand that differs from the model's also switches the model to Other.
 
    | Profile | Relay behavior |

@@ -24,15 +24,18 @@ Remote start, stop and automation for portable generators, running on a 4-channe
   - oil, air filter, spark plug and carburetor reminders.
 - **Pick your generator.** Choose your model from **Generator Model** in the dashboard and the controller drives its relays the right way, no reflashing needed:
 
-  | Generator | Relay profile |
-  |---|---|
-  | Predator 5000 | Predator 5000 *(tested)* |
-  | Predator 10,000 / 11,500 / 13,000 / 14,500 | Single push-button |
-  | Multiquip DCA25SSIU4F, Kohler 14RESA / RDC2, WINCO ULPSS8B2W/E | Maintained two-wire |
-  | Cummins Onan HGJBB-112xA, Honda EU3000is, Generac GP6500E, Champion 100165 | Momentary start and stop |
-  | Honda EU7000is, Yamaha EF4500iSDE, Kubota GL11000-USA | Key switch (ignition + crank, optional preheat) |
+  | Generator | Relay profile | Status |
+  |---|---|---|
+  | Predator 5000 | Predator 5000 | ✅ Tested, confirmed working |
+  | Predator 10,000 / 11,500 / 13,000 / 14,500 | Single push-button | ⚠️ Untested |
+  | Multiquip DCA25SSIU4F, Kohler 14RESA / RDC2, WINCO ULPSS8B2W/E | Maintained two-wire | ⚠️ Untested |
+  | Cummins Onan HGJBB-112xA, Honda EU3000is, Generac GP6500E, Champion 100165 | Momentary start and stop | ⚠️ Untested |
+  | Honda EU7000is, Yamaha EF4500iSDE, Kubota GL11000-USA | Key switch (ignition + crank, optional preheat) | ⚠️ Untested |
 
-  Not listed? Choose **Other** and pick one of the five relay profiles that matches its controls. Models other than the Predator 5000 are mapped from OEM manuals and installation drawings but not yet tested on hardware.
+  > [!WARNING]
+  > **The Predator 5000 is the only generator tested so far and confirmed working.** Every other model is mapped from OEM manuals and installation drawings but hasn't been run on real hardware. Check each connection with a meter and the generator's manual, and test carefully. If you get one working, please [open an issue](https://github.com/bb12489/esphome-gen-control/issues) so it can be marked as tested.
+
+  Not listed? Choose **Other** and pick one of the five relay profiles that matches its controls.
 - **Interactive wiring guide.** It walks you through each relay connection with wire colors, based on OEM manuals and installation drawings. Wiring guides sync from this repo, so a new model's guide appears without a firmware update (select it as **Other** with its relay profile until the next firmware adds it to the list).
 - **Local-first.** The dashboard is served by the controller itself, in light or dark mode, and fits on a phone. Home Assistant discovers every entity through ESPHome's native API, with encryption. Firmware updates install over WiFi.
 
@@ -110,7 +113,7 @@ Default pin map (Bevrlink):
 
   ![Run detection status and source setting](Documentation/images/run-detection-dark.png)
 
-- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. It opens on your Generator Model; pick another to see its relay connections. Use **Propose a wiring profile** to send a new model as a GitHub issue. Most models besides the Predator 5000 are documented but untested on hardware.
+- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. It opens on your Generator Model; pick another to see its relay connections. Use **Propose a wiring profile** to send a new model as a GitHub issue. Only the Predator 5000 has been tested; the other models are documented but untested on hardware.
 - **Home Assistant.** Add the device through the ESPHome integration with your API key. Every sensor, switch and setting appears automatically.
 
 ## Documentation
