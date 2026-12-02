@@ -32,6 +32,10 @@ The [CerboGX input](external-control-guide.md) on GPIO15 receives an external re
 
 Under **Controller settings**, three numbers shape how the GPIO15 contact (for example an inverter relay) starts and stops the generator: **Auto-Start Contact Steady Time** (default 10 s, 0–120 s), **Auto-Start Minimum Run** (default 20 min, 0 = off) and **Auto-Start Cooldown** (default 2 min, 0 = off). **Live readings** shows **Auto-Start Contact** (Open or Closed) and **Auto-Start Status**, for example “Contact closed, starting in 7 s”, “Running, minimum run 12 min left” or “Cooling down, stopping in 90 s”. Manual **Stop generator**, the auto-shutdown timer and safety stops are never delayed. Details are in the [external control guide](external-control-guide.md#hardware-wiring).
 
+### Cerbo Link
+
+Under **Controller settings**, the **Cerbo Link** switch (default off) makes the controller follow the Victron Cerbo GX generator relay over WiFi instead of, or in addition to, the GPIO15 contact. **Live readings** shows **Cerbo Link Status**, for example “Connected · relay CLOSED (calling)”, and **Auto-Start Status** reports “Cerbo relay closed, generator running” while the Cerbo is calling. The broker address, Portal ID and relay number are set in the firmware, not the dashboard. Setup, fail-safe rules and arbitration with the contact are in the [external control guide](external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
+
 ### Kohler 14RESA with RDC2
 
 This is an untested configuration example for the **Maintained two-wire** profile. Kohler documents a remote switch across terminals 3 and 4 on the **14RESA with the RDC2 controller**. In AUTO mode, closing and holding the circuit requests a start and continued operation, and opening it requests a stop. That is the contact behavior of this profile. [Kohler operation manual TP-6804, §2.4.3](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=24) · [§2.4.9](https://resources.kohler.com/power/kohler/residential/pdf/tp6804.pdf#page=26)

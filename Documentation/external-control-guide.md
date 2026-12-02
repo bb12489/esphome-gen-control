@@ -543,6 +543,65 @@ Solutions:
 
 ---
 
+## Cerbo over WiFi (MQTT, no 2-wire cable)
+
+Instead of (or as well as) the GPIO15 dry contact, the controller can follow the Cerbo GX relay over your network. It subscribes to the Cerbo's built-in MQTT broker; the native API for Home Assistant keeps working.
+
+### Cerbo side
+
+1. On the Cerbo GX: **Settings > Services > MQTT on LAN (plaintext)** → on. (The controller uses plain MQTT on port 1883; no login.)
+2. **Settings > Relay**: set the relay you want (Relay 1 or Relay 2) to **Generator start/stop**, and configure the start/stop conditions (battery SoC, load, and so on) under **Settings > Generator start/stop**. The controller does not decide when to run; it follows that relay.
+3. Note the **VRM Portal ID** (**Settings > VRM online portal > VRM Portal ID**). Venus OS numbers the relays 0 and 1 in MQTT: Relay 1 is `0`, Relay 2 is `1`.
+
+### Firmware side
+
+The broker cannot change at runtime, so set these in the `substitutions:` block of `esphome/predator5000-esphome.yaml` (the defaults live in `esphome/cerbo-link.yaml`) or on the command line:
+
+```yaml
+substitutions:
+  cerbo_broker: "192.168.1.50"     # Cerbo GX IP address (give it a DHCP reservation)
+  cerbo_port: "1883"
+  cerbo_portal_id: "c0619ab12345"  # VRM Portal ID
+  cerbo_relay: "0"                 # 0 or 1
+```
+
+Recompile and upload, then turn on the **Cerbo Link** switch (dashboard **Controller settings**, or Home Assistant). It defaults to **off** and is remembered across reboots. While it is off the MQTT client is disabled.
+
+### Topics and keepalive
+
+| Direction | Topic | Payload |
+|---|---|---|
+| Subscribe | `N/<portalId>/system/0/Relay/<n>/State` | `{"value": 1}` closed, `{"value": 0}` open |
+| Publish every 30 s | `R/<portalId>/keepalive` | empty |
+
+Victron's `dbus-flashmq` stops publishing topics after 60 s without a keepalive, so the controller sends one every 30 s (and on every connect). An empty keepalive makes the Cerbo republish its topics, so the relay state arrives at least every 30 s; the controller treats data older than 90 s (three missed keepalives) as stale. Sources: [victronenergy/dbus-flashmq README](https://github.com/victronenergy/dbus-flashmq) (topic layout, `R/<portal ID>/keepalive`, "Keep-alive timeout is 60 seconds"). The `system/0/Relay/<n>/State` path and its 0/1 values come from the Venus OS D-Bus service list and were not checked against a live Cerbo; check **Cerbo Link Status** after setup.
+
+### Behaviour (fail-safe rules)
+
+- Relay **closed** → automatic start request from source "Cerbo" (through the same entry point as the contact). Startup delay, confirmed-stopped feedback and the failed-start lockout still apply. One start attempt per closure.
+- Relay **open** → automatic stop request. The **Auto-Start Minimum Run** and **Auto-Start Cooldown** apply (the contact's steady time does not; the Cerbo relay already has its own conditions and delays). A generator started manually is not stopped by an open relay; only a run that a Cerbo closure requested is.
+- **Connection or data lost while running from a Cerbo request:** the generator keeps running for up to 10 minutes, then a normal automatic stop is requested and logged. Minimum run and cooldown still apply after the 10 minutes, so the actual stop can come later (confirmed design). If the link recovers first, the timer is cancelled and the relay state is followed again.
+- **A lost connection never starts the generator.** Stale, missing, `null`, empty or unparsable data never counts as "closed", and the last value is discarded on every reconnect.
+- Turning **Cerbo Link** off releases a held request like an open relay.
+- Manual **Stop generator**, the auto-shutdown timer and safety stops are never delayed.
+
+### Both sources at once (arbitration)
+
+Either source can request a run. A stop is requested only when **both** have released: while the Cerbo relay is closed, the contact opening does not stop the generator, and while the contact is closed (and had been confirmed), an open Cerbo relay or the 10-minute link-lost stop does not stop it. When the last source releases, the normal minimum run and cooldown apply. A start request from either source cancels a pending stop.
+
+### Dashboard
+
+**Live readings** shows **Cerbo Link Status**, for example "Connected · relay CLOSED (calling)", "Connected · relay OPEN", "Connected · waiting for data", "Disconnected · never starts" or "Data stale · running, stopping in 9 min". **Auto-Start Status** also reports "Cerbo relay closed, generator running" while the Cerbo is calling.
+
+### Test it
+
+1. Turn on **Cerbo Link**; the status should reach "Connected · relay OPEN" within about 30 s.
+2. Close the relay from the Cerbo (**Settings > Relay**, set the function temporarily to **Manual** and switch it on). With the generator stopped and the startup delay over, a start begins at once.
+3. Open it: the generator stops after the minimum run and cooldown.
+4. Pull the controller's WiFi or stop the Cerbo mid-run: the status shows the countdown and the generator stops after 10 minutes.
+
+---
+
 ## Summary
 
 ✅ **Simple Integration** - Just 4 wires to connect
