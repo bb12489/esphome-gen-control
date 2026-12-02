@@ -36,6 +36,14 @@ substitutions:
   charge_run_ms: "static_cast<uint32_t>(id(charge_run_time).state * 60000.0f)"
   charge_min_start_volts: "10.5f"
   charge_rate_limit_ms: "21600000u"
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # Local time zone for schedules and quiet hours: an IANA name ("America/Denver") or a POSIX TZ string.
+  timezone: "UTC"
+  clock_valid: "id(sntp_time).now().is_valid()"
+  # Automatic starts from battery charge run, schedules and exercise are blocked while the clock is unknown
+  # or during quiet hours. The external contact is only blocked when "Quiet Hours Also Block Solar Auto-Start" is on.
+  quiet_auto_blocked: "(!${clock_valid} || id(quiet_hours_active).state)"
+  quiet_solar_blocked: "(id(quiet_hours_active).state && id(quiet_solar_block).state)"
 
 esphome:
   name: generator-controller
@@ -158,6 +166,11 @@ interval:
     then:
       - script.execute: refresh_activity_log
 
+  # Schedules, exercise run and quiet hours (Task 5). Does nothing until the clock is valid.
+  - interval: 1s
+    then:
+      - script.execute: schedule_tick
+
   - interval: 5min
     then:
       - if:
@@ -229,6 +242,50 @@ globals:
     type: uint32_t
     restore_value: yes
     initial_value: '0'
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # Entries are 0 = Exercise Run, 1 = Schedule 1, 2 = Schedule 2.
+  # Epoch minute of the last occurrence handled (fired or skipped); survives reboots so a reboot inside the
+  # start window cannot start a second run.
+  - id: sched_fired
+    type: uint32_t[3]
+    restore_value: yes
+    initial_value: '{0, 0, 0}'
+
+  # Epoch second when each source's requested run ends (0 = no request).
+  - id: sched_until
+    type: uint32_t[3]
+    restore_value: no
+    initial_value: '{0, 0, 0}'
+
+  # A scheduled or exercise run is in progress. Other automatic stops wait until it ends.
+  - id: sched_holds_run
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # True when the schedule/exercise run started the generator itself (not already running), so only then does it stop it.
+  - id: sched_owns_run
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # Epoch second when a run at least as long as the exercise duration last ended (0 = never).
+  - id: exercise_last_long_run
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+
+  # 0 = not set, 1 = NTP, 2 = Home Assistant
+  - id: time_source
+    type: uint8_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sched_next_text
+    type: std::string
+    restore_value: no
+    initial_value: '"Clock not set"'
 
   - id: output_voltage_valid
     type: bool
@@ -433,6 +490,44 @@ switch:
     restore_mode: ALWAYS_OFF
     internal: true
 
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # All default OFF and restore their last state. Nothing runs until the clock is valid.
+  - platform: template
+    name: "Exercise Run"
+    id: exercise_run
+    icon: "mdi:calendar-sync"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    name: "Schedule 1 Enabled"
+    id: schedule1_enabled
+    icon: "mdi:calendar-clock"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    name: "Schedule 2 Enabled"
+    id: schedule2_enabled
+    icon: "mdi:calendar-clock"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    name: "Quiet Hours"
+    id: quiet_hours
+    icon: "mdi:weather-night"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  # Default OFF: the solar inverter may need power during quiet hours.
+  - platform: template
+    name: "Quiet Hours Also Block Solar Auto-Start"
+    id: quiet_solar_block
+    icon: "mdi:solar-power-variant-outline"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
   # Keep the existing command endpoints, routing all writes through the profile logic.
   - platform: template
     name: "Power Switch"
@@ -547,6 +642,53 @@ select:
                 }
           else:
             - logger.log: "Relay profile change rejected - generator must be confirmed idle"
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # Option order matters: schedule_tick maps the index to days of the week.
+  - platform: template
+    name: "Exercise Day"
+    id: exercise_day
+    icon: "mdi:calendar-week"
+    optimistic: true
+    restore_value: true
+    options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    initial_option: "Saturday"
+
+  - platform: template
+    name: "Schedule 1 Days"
+    id: schedule1_days
+    icon: "mdi:calendar-week"
+    optimistic: true
+    restore_value: true
+    options: ["Every day", "Weekdays", "Weekends", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    initial_option: "Every day"
+
+  - platform: template
+    name: "Schedule 1 Repeat"
+    id: schedule1_repeat
+    icon: "mdi:repeat"
+    optimistic: true
+    restore_value: true
+    options: ["Repeat weekly", "Once"]
+    initial_option: "Repeat weekly"
+
+  - platform: template
+    name: "Schedule 2 Days"
+    id: schedule2_days
+    icon: "mdi:calendar-week"
+    optimistic: true
+    restore_value: true
+    options: ["Every day", "Weekdays", "Weekends", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    initial_option: "Every day"
+
+  - platform: template
+    name: "Schedule 2 Repeat"
+    id: schedule2_repeat
+    icon: "mdi:repeat"
+    optimistic: true
+    restore_value: true
+    options: ["Repeat weekly", "Once"]
+    initial_option: "Repeat weekly"
 
 # Configuration numbers for user-adjustable settings
 number:
@@ -762,6 +904,46 @@ number:
     max_value: 60
     step: 1
     initial_value: 2
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  - platform: template
+    name: "Exercise Duration"
+    id: exercise_duration
+    icon: "mdi:timer-play-outline"
+    optimistic: true
+    min_value: 1
+    max_value: 240
+    step: 1
+    initial_value: 15
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Schedule 1 Duration"
+    id: schedule1_duration
+    icon: "mdi:timer-outline"
+    optimistic: true
+    min_value: 1
+    max_value: 720
+    step: 1
+    initial_value: 60
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Schedule 2 Duration"
+    id: schedule2_duration
+    icon: "mdi:timer-outline"
+    optimistic: true
+    min_value: 1
+    max_value: 720
+    step: 1
+    initial_value: 60
     unit_of_measurement: "min"
     restore_value: true
     mode: box
@@ -1318,7 +1500,9 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return ${generator_active} && !id(shutdown_generator).is_running() && !id(auto_stop_pending);'
+            # Task 5: a scheduled or exercise run in progress holds the run; its own end-of-run clears sched_holds_run first.
+            # INTEGRATION(task3): the battery charge run needs the same kind of hold (or add its flag here).
+            lambda: 'return ${generator_active} && !id(shutdown_generator).is_running() && !id(auto_stop_pending) && !id(sched_holds_run);'
           then:
             - logger.log:
                 format: "Automatic stop requested by %s - applying minimum run and cooldown"
@@ -1336,7 +1520,8 @@ script:
       - if:
           condition:
             lambda: |-
-              return ${contact_closed} && !id(contact_confirmed) && id(startup_delay_complete) &&
+              // Task 5: with "Quiet Hours Also Block Solar Auto-Start" on, a closed contact waits for quiet hours to end.
+              return ${contact_closed} && !id(contact_confirmed) && id(startup_delay_complete) && !${quiet_solar_blocked} &&
                      ${output_feedback_fresh} && millis() - id(contact_since_ms) >= ${auto_steady_ms};
           then:
             - if:
@@ -1565,6 +1750,120 @@ script:
           then:
             - lambda: 'id(charge_run_active) = false;'
             - logger.log: "Battery charge run time complete - handed over to the Auto-Start Contact, not stopping"
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # Runs every second. Does nothing at all while the clock is not valid (no NTP/Home Assistant sync yet), so
+  # no scheduled, exercise or quiet-hours logic can start the generator. Slots fire only in the first 3 minutes
+  # after their start time and never retroactively. Starts go through auto_start_request, stops through
+  # auto_stop_request (so Auto-Start Minimum Run and Cooldown also apply to a scheduled stop).
+  # Source index: 0 = Exercise Run, 1 = Schedule 1, 2 = Schedule 2.
+  - id: schedule_tick
+    mode: single
+    then:
+      - lambda: |-
+          const auto now = id(sntp_time).now();
+          if (!now.is_valid()) {
+            id(sched_next_text) = "Clock not set";
+            return;
+          }
+          const uint32_t ts = now.timestamp;
+          const int dow = (now.day_of_week + 5) % 7;  // Monday = 0
+          const int cur_min = now.hour * 60 + now.minute;
+          const int week_min = dow * 1440 + cur_min;
+          // Select index to day mask: 0 Every day, 1 Weekdays, 2 Weekends, 3..9 Monday..Sunday.
+          auto slot_mask = [](size_t i) -> uint32_t { return i == 0 ? 0x7Fu : i == 1 ? 0x1Fu : i == 2 ? 0x60u : (1u << (i - 3)); };
+          struct Src { const char *src; const char *label; bool enabled; uint32_t mask; int start; uint32_t dur; bool once; };
+          const Src srcs[3] = {
+            {"Exercise", "Exercise run", id(exercise_run).state, 1u << id(exercise_day).active_index().value_or(5),
+             id(exercise_time).hour * 60 + id(exercise_time).minute, static_cast<uint32_t>(id(exercise_duration).state), false},
+            {"Schedule", "Schedule 1", id(schedule1_enabled).state, slot_mask(id(schedule1_days).active_index().value_or(0)),
+             id(schedule1_time).hour * 60 + id(schedule1_time).minute, static_cast<uint32_t>(id(schedule1_duration).state),
+             id(schedule1_repeat).active_index().value_or(0) == 1},
+            {"Schedule", "Schedule 2", id(schedule2_enabled).state, slot_mask(id(schedule2_days).active_index().value_or(0)),
+             id(schedule2_time).hour * 60 + id(schedule2_time).minute, static_cast<uint32_t>(id(schedule2_duration).state),
+             id(schedule2_repeat).active_index().value_or(0) == 1},
+          };
+
+          // 1. Start any slot whose time arrived within the last 3 minutes.
+          for (int i = 0; i < 3; i++) {
+            const Src &s = srcs[i];
+            if (!s.enabled || s.dur == 0) continue;
+            int late = -1;
+            for (int l = 0; l < 3 && late < 0; l++) {
+              const int w = (week_min - l + 10080) % 10080;  // minute of the week the slot would have started
+              if (w % 1440 == s.start && ((s.mask >> (w / 1440)) & 1u)) late = l;
+            }
+            if (late < 0) continue;
+            const uint32_t key = ts / 60 - late;  // epoch minute of this occurrence
+            if (id(sched_fired)[i] == key) continue;
+            // Wait (inside the window) for boot delay and fresh stop feedback instead of losing the slot.
+            if (!id(startup_delay_complete) || !${output_feedback_fresh}) continue;
+            id(sched_fired)[i] = key;
+            const char *skip = nullptr;
+            if (${quiet_auto_blocked}) {
+              skip = "quiet hours";
+            }
+            // INTEGRATION(task2): Travel Mode must also set skip = "travel mode" here.
+            else if (i == 0 && id(exercise_last_long_run) != 0 && ts >= id(exercise_last_long_run) &&
+                     ts - id(exercise_last_long_run) < 7u * 86400u) {
+              skip = "ran for the exercise duration in the last 7 days";
+            }
+            if (s.once) {
+              // A "Once" slot is used up by this occurrence, whether it ran or was skipped.
+              if (i == 1) id(schedule1_enabled).turn_off(); else id(schedule2_enabled).turn_off();
+            }
+            if (skip != nullptr) {
+              // INTEGRATION(task2): activity log entry "<label> skipped: <skip>".
+              ESP_LOGI("schedule", "%s skipped: %s", s.label, skip);
+              continue;
+            }
+            ESP_LOGI("schedule", "%s due - requesting a %u min run", s.label, (unsigned) s.dur);
+            // INTEGRATION(task2): record the start source (s.src, s.label) for Run Summary and the activity log.
+            if (!id(sched_holds_run)) id(sched_owns_run) = !${generator_active};
+            id(sched_until)[i] = ts + s.dur * 60u;
+            id(sched_holds_run) = true;
+            id(auto_start_request).execute(std::string(s.src));
+          }
+
+          // 2. End runs whose time is up. Stop only a run this logic started, and not while the contact still wants it.
+          bool holds = false;
+          bool ended = false;
+          for (int i = 0; i < 3; i++) {
+            if (id(sched_until)[i] == 0) continue;
+            if (ts < id(sched_until)[i]) holds = true;
+            else { id(sched_until)[i] = 0; ended = true; }
+          }
+          id(sched_holds_run) = holds;
+          if (ended && !holds) {
+            // INTEGRATION(task3): do not stop here while a battery charge run still needs the generator.
+            const bool contact_needs = ${contact_closed} && id(contact_confirmed);
+            if (id(sched_owns_run) && !contact_needs) {
+              ESP_LOGI("schedule", "Scheduled run time is up - requesting automatic stop");
+              id(auto_stop_request).execute(std::string("Schedule"));
+            }
+            id(sched_owns_run) = false;
+          }
+
+          // 3. Next run text for the dashboard.
+          static const char *const days[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+          int best = -1, best_day = 0, best_i = 0;
+          for (int i = 0; i < 3; i++) {
+            if (!srcs[i].enabled || srcs[i].dur == 0) continue;
+            for (int d = 0; d <= 7; d++) {
+              const int off = d * 1440 + srcs[i].start - cur_min;
+              if (off < 0 || !((srcs[i].mask >> ((dow + d) % 7)) & 1u)) continue;
+              if (best < 0 || off < best) { best = off; best_day = (dow + d) % 7; best_i = i; }
+              break;
+            }
+          }
+          if (best < 0) {
+            id(sched_next_text) = "None scheduled";
+          } else {
+            char buf[48];
+            snprintf(buf, sizeof(buf), "%s %02d:%02d (%s)", days[best_day], (cur_min + best) / 60 % 24, (cur_min + best) % 60,
+                     srcs[best_i].label);
+            id(sched_next_text) = buf;
+          }
 
   - id: notify_start_failed
     mode: restart
@@ -1825,6 +2124,7 @@ text_sensor:
       const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
       const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
       if (${contact_closed}) {
+        if (!id(contact_confirmed) && ${quiet_solar_blocked}) return {"Contact closed, waiting for quiet hours to end"};
         if (id(contact_confirmed)) return {running ? "Contact closed, generator running" : "Idle"};
         if (!id(startup_delay_complete)) return {"Contact closed, waiting for startup delay"};
         if (${travel_on}) return {"Contact closed, blocked by travel mode"};
@@ -1870,6 +2170,51 @@ text_sensor:
         return {std::string("Battery low (") + volts + "), run in " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
       }
       return {"Armed, battery OK"};
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  - platform: template
+    name: "Controller Time"
+    id: controller_time
+    icon: "mdi:clock-outline"
+    update_interval: 10s
+    lambda: |-
+      auto now = id(sntp_time).now();
+      if (!now.is_valid()) return {"Not set"};
+      return {now.strftime("%a %Y-%m-%d %H:%M")};
+
+  - platform: template
+    name: "Time Source"
+    id: time_source_text
+    icon: "mdi:clock-check-outline"
+    update_interval: 10s
+    lambda: |-
+      if (!${clock_valid}) return {"Not set"};
+      return {id(time_source) == 2 ? "Home Assistant" : "NTP"};
+
+  # INTEGRATION(task2): fold this reason into the Auto-Start Armed indicator ("quiet hours until 07:00").
+  - platform: template
+    name: "Schedule Status"
+    id: schedule_status
+    icon: "mdi:calendar-check"
+    update_interval: 5s
+    lambda: |-
+      if (!${clock_valid}) return {"Clock not set — schedules paused"};
+      if (id(quiet_hours_active).state) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "Quiet hours until %02d:%02d%s", id(quiet_end).hour, id(quiet_end).minute,
+                 id(quiet_solar_block).state ? " (solar contact blocked too)" : "");
+        return {buf};
+      }
+      if (id(sched_holds_run)) return {"Scheduled run in progress"};
+      if (id(exercise_run).state || id(schedule1_enabled).state || id(schedule2_enabled).state) return {"Schedules armed"};
+      return {"No schedules enabled"};
+
+  - platform: template
+    name: "Next Scheduled Run"
+    id: next_scheduled_run
+    icon: "mdi:calendar-arrow-right"
+    update_interval: 5s
+    lambda: 'return {id(sched_next_text)};'
 
   - platform: template
     name: "Lockout Status"
@@ -2195,6 +2540,13 @@ binary_sensor:
       then:
         - logger.log: "Generator stopped - updating hour meter"
         - script.stop: check_auto_shutdown
+        # Task 5: remember when a run at least as long as the exercise duration ended (clock must be valid).
+        - lambda: |-
+            const auto now = id(sntp_time).now();
+            if (id(last_running_state) && now.is_valid() &&
+                millis() - id(session_start_time) >= static_cast<uint32_t>(id(exercise_duration).state * 60000.0f)) {
+              id(exercise_last_long_run) = now.timestamp;
+            }
         - binary_sensor.template.publish:
             id: shutdown_warning
             state: OFF
@@ -2210,6 +2562,22 @@ binary_sensor:
                   }
               - script.execute: save_runtime
               - lambda: 'id(last_running_state) = false;'
+
+  # --- Schedules, exercise run and quiet hours (Task 5) ---
+  # ON while Quiet Hours is enabled and the local time is inside the window (may cross midnight; equal times = never).
+  - platform: template
+    name: "Quiet Hours Active"
+    id: quiet_hours_active
+    icon: "mdi:weather-night"
+    lambda: |-
+      if (!id(quiet_hours).state) return false;
+      const auto now = id(sntp_time).now();
+      if (!now.is_valid()) return false;
+      const int m = now.hour * 60 + now.minute;
+      const int a = id(quiet_start).hour * 60 + id(quiet_start).minute;
+      const int b = id(quiet_end).hour * 60 + id(quiet_end).minute;
+      if (a == b) return false;
+      return a < b ? (m >= a && m < b) : (m >= a || m < b);
 
   # Failed start notification
   - platform: template
@@ -2309,3 +2677,70 @@ binary_sensor:
         - lambda: |-
             id(contact_since_ms) = millis();
             id(travel_block_logged) = false;
+
+# --- Schedules, exercise run and quiet hours (Task 5) ---
+# Time comes from NTP (primary) with Home Assistant as a second source. There is no RTC on the Bevrlink
+# board, so the clock is unknown after every reboot until the first sync; schedules stay paused until then.
+# Set the zone with the `timezone` substitution at the top of this file. When Home Assistant provides its
+# own parsed time zone (2026.3+), that zone replaces it while connected.
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: ${timezone}
+    servers:
+      - pool.ntp.org
+      - time.cloudflare.com
+      - time.google.com
+    on_time_sync:
+      - lambda: 'id(time_source) = 1;'
+  - platform: homeassistant
+    id: ha_time
+    timezone: ${timezone}
+    on_time_sync:
+      - lambda: 'id(time_source) = 2;'
+
+datetime:
+  - platform: template
+    type: time
+    name: "Exercise Time"
+    id: exercise_time
+    icon: "mdi:clock-start"
+    optimistic: true
+    restore_value: true
+    initial_value: "09:00:00"
+
+  - platform: template
+    type: time
+    name: "Schedule 1 Start Time"
+    id: schedule1_time
+    icon: "mdi:clock-start"
+    optimistic: true
+    restore_value: true
+    initial_value: "08:00:00"
+
+  - platform: template
+    type: time
+    name: "Schedule 2 Start Time"
+    id: schedule2_time
+    icon: "mdi:clock-start"
+    optimistic: true
+    restore_value: true
+    initial_value: "18:00:00"
+
+  - platform: template
+    type: time
+    name: "Quiet Hours Start"
+    id: quiet_start
+    icon: "mdi:weather-night"
+    optimistic: true
+    restore_value: true
+    initial_value: "22:00:00"
+
+  - platform: template
+    type: time
+    name: "Quiet Hours End"
+    id: quiet_end
+    icon: "mdi:weather-sunny"
+    optimistic: true
+    restore_value: true
+    initial_value: "07:00:00"

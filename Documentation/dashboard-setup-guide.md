@@ -81,3 +81,17 @@ Keep the controller on a trusted network. The supplied web server configuration 
 ### Battery charge run
 
 The **Battery charge run** panel holds the switch and the start voltage, delay and run time settings. **Battery Charge Status** shows e.g. "Battery low (11.8 V), run in 7 min", "Charging, 22 min left" or "Held back by 6 h limit". See the [external control guide](external-control-guide.md#battery-charge-run-starter-battery).
+
+## Schedules, exercise run and quiet hours
+
+**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
+
+**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
+
+**Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "Exercise" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
+
+**Schedules.** Two slots, each with Enabled, Days (Every day, Weekdays, Weekends, or one weekday), Start Time, Duration and Repeat ("Repeat weekly" or "Once"). Presets keep the entity count low. A "Once" slot turns itself off after its occurrence, even if skipped. Source is "Schedule". A run may cross midnight. Slots only fire within 3 minutes after their start time and never retroactively. The Auto-Start Minimum Run and Cooldown also apply to the scheduled stop, so a short run can last a few minutes longer.
+
+**Quiet hours.** "Quiet Hours" (default off) with a start and end time (may cross midnight; equal times mean no quiet period). Quiet hours block automatic starts from the battery charge run, schedules and exercise (skipped, not delayed). The external solar contact is **not** blocked by default because the inverter may need power. Turn on "Quiet Hours Also Block Solar Auto-Start" to defer contact starts until quiet hours end. A running generator is never stopped by quiet hours. While the clock is unknown, quiet hours count as active for battery, schedule and exercise starts.
+
+The dashboard shows "Schedule Status" (for example "Quiet hours until 07:00") and "Next Scheduled Run" (for example "Sat 09:00 (Exercise run)").
