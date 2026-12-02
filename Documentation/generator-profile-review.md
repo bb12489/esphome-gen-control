@@ -40,6 +40,17 @@ K numbers below refer to **our board**. The assignments in this table are design
 
 The Third-party WiFi manual also lists recommended controller families for additional makes. Use this as a discovery aid. A controller preset name does not specify the generator connector, drive circuit, or feedback interface. [Third-party preset table, p. 19](https://third-partyelectronics.com/content/product_pdfs/controller-Wifi.pdf#page=19)
 
+## Single push-button generators (profile 4)
+
+The **Single push-button (start/stop)** preset (K1 COM/NO across a toggle ENGINE START/STOP button, main switch left ON) is for generators that start with one button and an automatic choke. Its safety rule is that a press is sent only when run feedback is fresh and confirms the opposite state, because the same press would otherwise do the wrong thing.
+
+| Generator | Relay adaptation | Status and open questions |
+|---|---|---|
+| Predator 10,000 / 11,500 / 13,000 / 14,500 | K1 closes in parallel with the ENGINE START/STOP button. Based only on the public description of Generator Upgrade Supply's kit, which plugs in behind that button and presses it with the main switch left ON. The kit is a pre-order that ships in February 2027. | **Unverified and untested.** No wiring diagram, terminal numbers or harness colors have been checked. Before anyone connects it, record the button's contact voltage and polarity, the press time needed to start and to stop, the time from press to confirmed run under cold conditions, and a run-only DC feedback source for channel 1. |
+| Predator 5000 inverter | The same vendor lists this model for the kit. Our existing **Predator 5000** profile is a different, multi-relay wiring and is unchanged. | The push-button profile has not been compared with the Predator 5000 inverter's panel. Do not switch profiles on a working Predator 5000 install without testing. |
+
+Questions to settle with a real unit: whether a press while the engine is still cranking cancels the start (the firmware retries only after 15 s plus the retry delay), whether a short press is enough to stop, and whether feedback voltage drops fast enough for the 15 s stop check.
+
 ## Review decision
 
 Start with an owner of one of the three maintained-contact machines, then recruit an HGJBB or EU3000is owner to qualify the first separate-contact installation. For each, record the model/spec or serial range, exact drawing, de-energized contact states, stopped/running feedback measurements and observed start/stop times. Check loss of feedback, stop during start and retention of OEM manual control. The current board expects safe low-voltage DC feedback on INA3221 channel 1, above 10 V while running. Never connect the AC lines shown on controller frequency inputs to the INA3221 or ESP32.
