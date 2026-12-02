@@ -77,3 +77,7 @@ The ESPHome configuration embeds the JavaScript and CSS from `esphome/ui/`. Reco
 The **Wiring guide** tab reads generator profiles from [`wiring-profiles.json`](wiring-profiles.json). When the guide opens, your browser fetches the latest copy from the repository's `main` branch on GitHub. It checks the data and caches it, so profile changes appear without a firmware update. If GitHub can't be reached, the guide shows the last synced copy or the one built into the firmware, and the status line says which. The controller itself never contacts GitHub. After editing the JSON, run `python3 scripts/embed_wiring_data.py` so the next firmware build includes the update. The embedded dashboard receives state from `/events` and sends commands to same-origin ESPHome HTTP endpoints.
 
 Keep the controller on a trusted network. The supplied web server configuration allows browser access from devices that can reach it. For remote access, use a VPN or Home Assistant and keep the controller’s HTTP port off the public internet.
+
+### Battery charge run
+
+The **Battery charge run** panel holds the switch and the start voltage, delay and run time settings. **Battery Charge Status** shows e.g. "Battery low (11.8 V), run in 7 min", "Charging, 22 min left" or "Held back by 6 h limit". See the [external control guide](external-control-guide.md#battery-charge-run-starter-battery).

@@ -6,6 +6,7 @@ ESPHome-based control system for a Predator 5000 portable generator using an ESP
 
 - **Automated Start/Stop Sequences**: Complex two-button-press start sequence with retry logic
 - **Battery Monitoring**: INA3221 measurements for generator output and starter battery health
+- **Battery Charge Run** (optional): automatically runs the generator to recharge a low starter battery; see the [external control guide](Documentation/external-control-guide.md#battery-charge-run-starter-battery)
 - **Hour Meter & Maintenance Tracking**: Persistent runtime tracking with oil change reminders
 - **External Control Integration**: CerboGX/Victron Energy integration via GPIO
 - **Web Dashboard**: Controller-hosted interface for monitoring, control, run summary, auto-start armed indicator, travel / storage mode, activity log, and generator profile setup

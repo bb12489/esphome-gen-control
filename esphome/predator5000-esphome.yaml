@@ -29,6 +29,13 @@ substitutions:
   # Absolute time stored with each event. Replace with the epoch of a time component once one is added, for example
   # (id(sntp_time).now().is_valid() ? id(sntp_time).now().timestamp : 0u). 0 means the clock was unknown.
   event_epoch_now: "0u"
+  # --- Battery charge run (starter battery, INA3221 channel 2) ---
+  # Missing, NaN or below 1 V counts as an invalid reading and never starts the generator.
+  charge_battery_valid: "(id(battery_voltage).has_state() && std::isfinite(id(battery_voltage).state) && id(battery_voltage).state >= 1.0f)"
+  charge_delay_ms: "static_cast<uint32_t>(id(charge_delay_time).state * 60000.0f)"
+  charge_run_ms: "static_cast<uint32_t>(id(charge_run_time).state * 60000.0f)"
+  charge_min_start_volts: "10.5f"
+  charge_rate_limit_ms: "21600000u"
 
 esphome:
   name: generator-controller
@@ -158,6 +165,11 @@ interval:
             binary_sensor.is_on: generator_running
           then:
             - script.execute: save_runtime
+
+  # --- Battery charge run: low-voltage timer, start request and run-time stop ---
+  - interval: 1s
+    then:
+      - script.execute: battery_charge_tick
 
 # Global variables for start sequence control
 globals:
@@ -333,6 +345,49 @@ globals:
     restore_value: no
     initial_value: '0'
 
+  # --- Battery charge run state (none of it persists; a reboot restarts the timers) ---
+  # charge_run_active: the current run was started by the battery charge source.
+  - id: charge_run_active
+    type: bool
+    initial_value: 'false'
+
+  # Run time has ended and a stop was requested (shown until the generator stops).
+  - id: charge_stopping
+    type: bool
+    initial_value: 'false'
+
+  - id: charge_low_active
+    type: bool
+    initial_value: 'false'
+
+  - id: charge_low_since_ms
+    type: uint32_t
+    initial_value: '0'
+
+  - id: charge_request_ms
+    type: uint32_t
+    initial_value: '0'
+
+  # millis() of the last charge start request, valid while charge_has_run (cleared after 6 h).
+  - id: charge_last_run_ms
+    type: uint32_t
+    initial_value: '0'
+
+  - id: charge_has_run
+    type: bool
+    initial_value: 'false'
+
+  # Why a due run is held back: 0 none, 1 battery too low to start, 2 six-hour limit,
+  # 3 startup delay or lockout, 4 invalid reading, 5 travel mode (INTEGRATION(task2)).
+  - id: charge_block_code
+    type: uint8_t
+    initial_value: '0'
+
+  # Decision made by the tick lambda: 0 none, 1 request start, 2 request stop, 3 hand over.
+  - id: charge_action
+    type: uint8_t
+    initial_value: '0'
+
 # GPIO pin definitions for the Bevrlink 4-channel relay board
 switch:
   # GPIO levels below assume K1/K3/K4 active-high and K2 active-low.
@@ -450,6 +505,22 @@ switch:
             - script.execute:
                 id: log_event
                 msg: "Travel mode off"
+
+  # --- Battery charge run setting (persistent, default OFF) ---
+  - platform: template
+    name: "Battery Charge Run"
+    id: battery_charge_enabled
+    icon: "mdi:battery-charging"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_off:
+      - lambda: |-
+          id(charge_low_active) = false;
+          id(charge_block_code) = 0;
+    on_turn_on:
+      - lambda: |-
+          id(charge_low_active) = false;
+          id(charge_block_code) = 0;
 
 select:
   - platform: template
@@ -875,6 +946,46 @@ number:
     restore_value: true
     mode: box
 
+  # --- Battery charge run settings ---
+  - platform: template
+    name: "Battery Charge Start Voltage"
+    id: charge_start_voltage
+    icon: "mdi:battery-low"
+    optimistic: true
+    min_value: 11.0
+    max_value: 12.6
+    step: 0.1
+    initial_value: 12.0
+    unit_of_measurement: "V"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Battery Charge Delay"
+    id: charge_delay_time
+    icon: "mdi:timer-sand"
+    optimistic: true
+    min_value: 1
+    max_value: 120
+    step: 1
+    initial_value: 10
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
+  - platform: template
+    name: "Battery Charge Run Time"
+    id: charge_run_time
+    icon: "mdi:timer-outline"
+    optimistic: true
+    min_value: 10
+    max_value: 240
+    step: 5
+    initial_value: 30
+    unit_of_measurement: "min"
+    restore_value: true
+    mode: box
+
 # Template buttons for generator control
 button:
   # Manual restart button for system recovery
@@ -1251,6 +1362,7 @@ script:
           condition:
             lambda: |-
               return !${contact_closed} && id(contact_confirmed) && !id(auto_stop_pending) &&
+                     !id(charge_run_active) &&  // a battery charge run keeps the generator until its run time ends
                      !id(shutdown_generator).is_running() && millis() - id(contact_since_ms) >= ${auto_steady_ms};
           then:
             - if:
@@ -1337,6 +1449,122 @@ script:
           const std::string latest = count == 0 ? "No activity yet"
               : id(event_msgs)[count - 1] + " (" + age(id(event_ms)[count - 1], true) + ")";
           if (!id(activity_latest).has_state() || id(activity_latest).state != latest) id(activity_latest).publish_state(latest);
+
+  # --- Battery charge run (source "Battery charge") ---
+  # Arbitration with the Auto-Start Contact: the first source to ask starts the generator. When the
+  # run time ends: contact confirmed closed -> hand over (no stop, the contact stops it when it
+  # opens); contact closed but not yet steady -> wait; contact open -> auto_stop_request.
+  # While a charge run is active an opening contact does not stop the generator early.
+  - id: battery_charge_tick
+    mode: single
+    then:
+      - lambda: |-
+          static const char *const TAG = "battery_charge";
+          const uint32_t now = millis();
+          id(charge_action) = 0;
+          const bool enabled = id(battery_charge_enabled).state;
+          const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+          const bool stopped = ${confirmed_stopped} && !id(is_starting) && !id(shutdown_generator).is_running();
+          // Six-hour limit expires on its own (also keeps the millis() wrap harmless).
+          if (id(charge_has_run) && now - id(charge_last_run_ms) >= ${charge_rate_limit_ms}) id(charge_has_run) = false;
+          if (id(charge_stopping) && (!${generator_active} || id(shutdown_generator).is_running())) id(charge_stopping) = false;
+
+          if (id(charge_run_active)) {
+            id(charge_low_active) = false;
+            if (!${generator_active} || id(shutdown_generator).is_running()) {
+              // Manual stop, safety stop, failed start, or the start was refused: the run is over.
+              if (id(shutdown_generator).is_running() || now - id(charge_request_ms) > 3000u) {
+                id(charge_run_active) = false;
+                ESP_LOGI(TAG, "Battery charge run ended (generator stopped)");
+                // INTEGRATION(task2): activity log / run summary: charge run ended early (stopped or failed).
+              }
+            } else if (running) {
+              const bool time_up = now - id(session_start_time) >= ${charge_run_ms};
+              if (!enabled || time_up) {
+                if (enabled && ${contact_closed} && !id(contact_confirmed)) {
+                  // Contact is closed but not steady yet: wait, it either confirms (hand over) or reopens.
+                } else if (enabled && ${contact_closed}) {
+                  id(charge_action) = 3;
+                } else {
+                  id(charge_action) = 2;
+                }
+              }
+            }
+          } else if (!enabled || !stopped) {
+            id(charge_low_active) = false;
+            id(charge_block_code) = 0;
+          } else if (!${charge_battery_valid}) {
+            id(charge_low_active) = false;
+            if (id(charge_block_code) != 4) {
+              id(charge_block_code) = 4;
+              ESP_LOGW(TAG, "Battery reading invalid - battery charge run will not start");
+              // INTEGRATION(task2): activity log: battery charge blocked, invalid reading.
+            }
+          } else if (id(battery_voltage).state >= id(charge_start_voltage).state) {
+            id(charge_low_active) = false;
+            id(charge_block_code) = 0;
+          } else {
+            if (!id(charge_low_active)) {
+              id(charge_low_active) = true;
+              id(charge_low_since_ms) = now;
+              id(charge_block_code) = 0;
+            }
+            if (now - id(charge_low_since_ms) >= ${charge_delay_ms}) {
+              uint8_t block = 0;
+              if (id(battery_voltage).state < ${charge_min_start_volts}) block = 1;
+              else if (id(charge_has_run)) block = 2;
+              else if (!id(startup_delay_complete) ||
+                       (id(failed_start_lockout_time) != 0 &&
+                        now - id(failed_start_lockout_time) < id(failed_start_lockout_minutes).state * 60000.0f)) block = 3;
+              // INTEGRATION(task2): travel mode must set block = 5 here so the run is held back and logged.
+              if (block != id(charge_block_code)) {
+                id(charge_block_code) = block;
+                if (block == 1) {
+                  ESP_LOGW(TAG, "Battery too low to start (%.2f V) - battery charge run not attempted", id(battery_voltage).state);
+                  // INTEGRATION(task2): activity log: "battery too low to start".
+                } else if (block == 2) {
+                  ESP_LOGI(TAG, "Battery charge run held back by the 6-hour limit");
+                } else if (block == 5) {
+                  ESP_LOGI(TAG, "Battery charge run blocked by travel mode");
+                }
+              }
+              if (block == 0) {
+                id(charge_run_active) = true;
+                id(charge_request_ms) = now;
+                id(charge_last_run_ms) = now;
+                id(charge_has_run) = true;
+                id(charge_low_active) = false;
+                id(charge_action) = 1;
+              }
+            }
+          }
+      - if:
+          condition:
+            lambda: 'return id(charge_action) == 1;'
+          then:
+            - logger.log: "Battery charge run: starter battery low, requesting start"
+            # INTEGRATION(task2): activity log / run summary: start source "Battery charge".
+            - script.execute:
+                id: auto_start_request
+                source: "Battery charge"
+      - if:
+          condition:
+            lambda: 'return id(charge_action) == 2;'
+          then:
+            - lambda: |-
+                id(charge_run_active) = false;
+                id(charge_stopping) = true;
+            - logger.log: "Battery charge run time complete - requesting stop"
+            # INTEGRATION(task2): run summary: battery charge run completed normally.
+            - script.execute:
+                id: auto_stop_request
+                source: "Battery charge"
+      - if:
+          condition:
+            lambda: 'return id(charge_action) == 3;'
+          then:
+            - lambda: 'id(charge_run_active) = false;'
+            - logger.log: "Battery charge run time complete - handed over to the Auto-Start Contact, not stopping"
 
   - id: notify_start_failed
     mode: restart
@@ -1577,6 +1805,12 @@ text_sensor:
     lambda: |-
       const uint32_t now = millis();
       const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+      // Battery charge run in progress (see Battery Charge Status for the full picture).
+      if (id(charge_run_active) && !id(auto_stop_pending)) {
+        if (!running) return {"Battery charge run, starting"};
+        const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
+        return {"Battery charge run, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
+      }
       if (id(auto_stop_pending)) {
         if (!running) return {"Stopping"};
         const int64_t run_ms = static_cast<int64_t>(now - id(session_start_time));
@@ -1601,6 +1835,41 @@ text_sensor:
         return {"Contact open, stop request in " + std::to_string(std::max<int64_t>(steady_left, 0) / 1000) + " s"};
       }
       return {"Idle"};
+
+  # --- Battery charge run status ---
+  - platform: template
+    name: "Battery Charge Status"
+    id: battery_charge_status
+    icon: "mdi:battery-charging-wireless"
+    update_interval: 1s
+    lambda: |-
+      if (!id(battery_charge_enabled).state) return {"Off"};
+      const uint32_t now = millis();
+      const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+      if (id(charge_run_active)) {
+        if (!running) return {"Charge run starting"};
+        const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
+        return {"Charging, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
+      }
+      if (id(charge_stopping) && ${generator_active}) return {"Charge run complete, stopping"};
+      if (id(charge_block_code) == 4) return {"Battery reading invalid, no start"};
+      if (id(charge_low_active)) {
+        char volts[16];
+        snprintf(volts, sizeof(volts), "%.1f V", id(battery_voltage).state);
+        switch (id(charge_block_code)) {
+          case 1: return {std::string("Battery too low to start (") + volts + ")"};
+          case 2: {
+            const int64_t left = static_cast<int64_t>(${charge_rate_limit_ms}) - static_cast<int64_t>(now - id(charge_last_run_ms));
+            return {"Held back by 6 h limit, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
+          }
+          case 3: return {"Waiting for startup delay or lockout"};
+          case 5: return {"Blocked by travel mode"};
+          default: break;
+        }
+        const int64_t left = static_cast<int64_t>(${charge_delay_ms}) - static_cast<int64_t>(now - id(charge_low_since_ms));
+        return {std::string("Battery low (") + volts + "), run in " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
+      }
+      return {"Armed, battery OK"};
 
   - platform: template
     name: "Lockout Status"

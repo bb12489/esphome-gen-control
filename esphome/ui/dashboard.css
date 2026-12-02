@@ -728,3 +728,21 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Battery charge run panel */
+#charge { display: grid; gap: .6rem; padding-top: .5rem; }
+#charge .charge-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .75rem;
+  padding: .45rem .5rem .45rem .9rem;
+  border-radius: .9rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+#charge .charge-control span { order: -1; font-size: .85rem; color: var(--muted); }
+#charge .charge-control span::before { content: 'Battery charge run '; color: var(--text); font-weight: 650; }
+#charge .charge-control div:empty { display: none; }
+#charge .charge-control div:not(:empty) { flex: 1 1 100%; }

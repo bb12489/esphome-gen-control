@@ -99,6 +99,7 @@ document.body.innerHTML = `
         <p class="activity-note">Last 20 events, kept in the controller's memory. The list clears when the controller restarts. Times are relative to now, not clock time.</p>
       </div></details>
       <details><summary>Maintenance</summary><div id="maintenance"></div></details>
+      <details><summary>Battery charge run</summary><div id="charge"></div></details>
       <details><summary>Controller settings</summary><div id="settings"></div></details>
     </div>
     </div>
@@ -397,14 +398,14 @@ function createRow(entity, domain, name, path) {
   const output = element('span', '—');
   if (domain === 'button' || domain === 'switch') {
     // Direct relay controls bypass the generator sequence. Keep them out of the operator UI.
-    if (!/^(Start Generator|Stop Generator|Eco Throttle|Travel Mode|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
+    if (!/^(Start Generator|Stop Generator|Eco Throttle|Travel Mode|Battery Charge Run|Reset .* Reminder|Restart Controller)$/i.test(name)) return;
     if (domain === 'switch' && /^travel mode$/i.test(name)) return createTravelRow(name, path);
     const label = /^start generator$/i.test(name) ? 'Start generator' : /^stop generator$/i.test(name) ? 'Stop generator' : name;
     const button = element('button', domain === 'switch' ? 'Toggle' : label);
     if (domain === 'switch') button.setAttribute('aria-label', 'Toggle ' + name);
     if (/^start generator$/i.test(name)) button.insertAdjacentHTML('afterbegin', BUTTON_ICONS.start);
     if (/^stop generator$/i.test(name)) button.insertAdjacentHTML('afterbegin', BUTTON_ICONS.stop);
-    const group = maintenance ? 'maintenance' : /^restart/i.test(name) ? 'settings' : 'operation';
+    const group = maintenance ? 'maintenance' : /^battery charge/i.test(name) ? 'charge' : /^restart/i.test(name) ? 'settings' : 'operation';
     const feedback = group === 'operation' ? byId('feedback') : element('div');
     if (group !== 'operation') feedback.setAttribute('role', 'status');
     if (domain === 'switch') {
@@ -421,7 +422,7 @@ function createRow(entity, domain, name, path) {
     if (domain === 'switch') row.append(output);
     if (/^start generator$/i.test(name)) row.className = 'start-control';
     if (/^stop generator$/i.test(name)) row.className = 'stop-control';
-    if (domain === 'switch') row.className = 'eco-control';
+    if (domain === 'switch') row.className = group === 'charge' ? 'charge-control' : 'eco-control';
     if (group !== 'operation') row.append(feedback);
     byId(group).append(row);
   } else if (domain === 'number') {
@@ -443,7 +444,7 @@ function createRow(entity, domain, name, path) {
     };
     form.append(input, save);
     row.append(element('strong', name), output, form, feedback);
-    byId(maintenance ? 'maintenance' : 'settings').append(row);
+    byId(maintenance ? 'maintenance' : /^battery charge/i.test(name) ? 'charge' : 'settings').append(row);
     return {output, input};
   } else if (['binary_sensor', 'text_sensor', 'sensor'].includes(domain)) {
     if (domain === 'text_sensor' && name.toLowerCase() === 'generator status') return {output: byId('status')};
@@ -530,7 +531,7 @@ function disconnect() {
     if (notice.parentElement !== byId('feedback')) notices.delete(path);
   }
   rows.clear();
-  for (const id of ['operation', 'maintenance', 'settings', 'readings', 'relay']) byId(id).replaceChildren();
+  for (const id of ['operation', 'maintenance', 'charge', 'settings', 'readings', 'relay']) byId(id).replaceChildren();
   clearHero();
   byId('relay-availability').textContent = 'Waiting for relay settings.';
   byId('connection').textContent = 'Reconnecting…';
