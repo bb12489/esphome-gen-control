@@ -43,7 +43,7 @@ You need a 4-channel ESP32 relay board.
 
 | Board | Notes |
 |---|---|
-| **Bevrlink 4-channel ESP32-C6 relay board** (reference) | Built-in ESP32-C6, four 12 V relays and a 12 V input, so it runs straight from the generator's starter battery. The firmware's pin map matches it out of the box. [Install guide](Documentation/install-guide-bevrlink.md) |
+| **Bevrlink 4-channel ESP32-C6 relay board** (reference) | Built-in ESP32-C6, four 12 V relays and a 12 V input, so it runs straight from the generator's starter battery. The firmware's pin map matches it out of the box. |
 | **Generic 4-channel ESP32 relay boards** | ESP32, ESP32-S3 or ESP32-C6 boards with four relays (COM/NO/NC terminals) work as well. Before flashing, edit `esphome/predator5000-esphome.yaml` to match your board: <ul><li>`esp32: board:` (for example `esp32dev` for a classic ESP32);</li><li>the four relay pins and their drive polarity (`inverted`);</li><li>the auto-start contact pin.</li></ul>Power the board from 12 V, directly or through a buck converter. Check each relay with a meter before wiring the generator. |
 
 Default pin map (Bevrlink):
@@ -60,14 +60,14 @@ Default pin map (Bevrlink):
 
 ## Installation
 
-1. **Wire it up.** Follow the [Bevrlink install guide](Documentation/install-guide-bevrlink.md) for the Predator 5000. For other generators, use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered.
+1. **Wire it up.** Use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered. Pick your generator (or **Predator 5000**) to see each relay connection.
 2. **Configure.** Install [ESPHome](https://esphome.io/guides/installing_esphome) (2026.11 or newer), then create your secrets file:
    ```bash
    cp esphome/secrets.yaml.example esphome/secrets.yaml
    ```
    Fill in `wifi_ssid`, `wifi_password`, `ota_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`). Optionally:
    - set your time zone with the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml`;
-   - set the Cerbo broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`.
+   - to follow a Cerbo GX over WiFi, set the broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`, then uncomment its `packages:` include in the main YAML. It's off by default because MQTT adds about 7% to the firmware size.
 3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi.
    ```bash
    esphome run esphome/predator5000-esphome.yaml
@@ -83,7 +83,7 @@ Default pin map (Bevrlink):
 - **Dashboard.** **Start generator** and **Stop generator** go through the same safety checks as automatic starts. The status card shows the confirmed engine state, what started it, and whether auto-start is armed. Settings, maintenance, battery charge and schedules sit in collapsible panels below. The theme button switches between system, light and dark.
 - **Auto-start.**
   - **Contact:** wire your inverter's generator relay to GPIO15 and GND. Its timing is set by Steady Time (10 s), Minimum Run (20 min) and Cooldown (2 min).
-  - **Cerbo over WiFi:** turn on **Cerbo Link** instead. See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
+  - **Cerbo over WiFi:** if you built the firmware with the Cerbo package, turn on **Cerbo Link** instead. See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
   - **Manual stop:** a manual stop always takes effect immediately.
 - **Automation.** Enable **Exercise Run**, the schedules or **Quiet Hours** in the dashboard; all are off by default. **Battery Charge Run** is pending until battery-voltage sensing hardware is settled. Use **Travel / storage mode** before moving or servicing the generator. Details are in the [dashboard guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).
 - **Relay profiles.** You can change the profile only while the generator is confirmed stopped.
@@ -99,7 +99,6 @@ Default pin map (Bevrlink):
 |---|---|
 | [Dashboard setup](Documentation/dashboard-setup-guide.md) | Access, relay profiles, travel mode, activity log, schedules, battery charge run |
 | [External control](Documentation/external-control-guide.md) | Contact wiring, Cerbo GX (wired and WiFi), timing, how several automatic sources share a run |
-| [Bevrlink install](Documentation/install-guide-bevrlink.md) | Parts, wiring, testing |
 | [Generator profile review](Documentation/generator-profile-review.md) | Researched models and their relay mappings |
 
 Developer notes are in [CLAUDE.md](CLAUDE.md). After editing [`wiring-profiles.json`](Documentation/wiring-profiles.json), run `python3 scripts/embed_wiring_data.py` so the firmware's built-in copy matches.
@@ -110,4 +109,4 @@ This project starts an engine automatically. Run generators only outdoors, away 
 
 ## License
 
-Provided as-is for personal use.
+[MIT](LICENSE). Provided as-is, without warranty.

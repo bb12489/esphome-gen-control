@@ -56,9 +56,10 @@ substitutions:
      (source != "battery charge" && id(charge_run_active)) ||
      (source != "schedule" && source != "exercise run" && id(sched_holds_run)))
 
-# Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT). Broker settings are the cerbo_* substitutions in the file.
-packages:
-  cerbo_link: !include cerbo-link.yaml
+# Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client (about 7% of flash),
+# so it is off by default. To enable it, set the cerbo_* substitutions in cerbo-link.yaml and uncomment:
+# packages:
+#   cerbo_link: !include cerbo-link.yaml
 
 esphome:
   name: generator-controller
@@ -126,7 +127,8 @@ captive_portal:
 
 # Enable logging
 logger:
-  level: DEBUG
+  # INFO keeps flash and log traffic down; raise to DEBUG temporarily when troubleshooting.
+  level: INFO
 
 # Enable Home Assistant API
 api:
@@ -155,14 +157,11 @@ i2c:
   id: bus_a
 
 interval:
-  # Evaluates the auto-start contact steady times, minimum run and cooldown.
+  # One 1 s tick, in order: auto-start contact (steady times, minimum run, cooldown), output-feedback
+  # lost/restored logging, schedules/exercise/quiet hours (idle until the clock is valid), battery charge run.
   - interval: 1s
     then:
       - script.execute: auto_start_tick
-
-  # Logs lost and restored output feedback, and refreshes the relative times in the activity log.
-  - interval: 1s
-    then:
       - lambda: |-
           const bool ok = ${feedback_healthy};
           if (ok && !id(feedback_ok)) {
@@ -176,15 +175,13 @@ interval:
             id(feedback_lost) = true;
             id(log_event).execute(std::string("Feedback lost"));
           }
+      - script.execute: schedule_tick
+      - script.execute: battery_charge_tick
 
+  # Refreshes the relative times in the activity log.
   - interval: 30s
     then:
       - script.execute: refresh_activity_log
-
-  # Schedules, exercise run and quiet hours. Does nothing until the clock is valid.
-  - interval: 1s
-    then:
-      - script.execute: schedule_tick
 
   - interval: 5min
     then:
@@ -194,13 +191,19 @@ interval:
           then:
             - script.execute: save_runtime
 
-  # --- Battery charge run: low-voltage timer, start request and run-time stop ---
-  - interval: 1s
-    then:
-      - script.execute: battery_charge_tick
-
 # Global variables for start sequence control
 globals:
+  # Cerbo Link state shared with run arbitration; cerbo-link.yaml sets them when that package is included.
+  # The Cerbo is still asking for a run.
+  - id: cerbo_holding
+    type: bool
+    initial_value: 'false'
+
+  # When the Cerbo link/data was first lost while holding (0 = not lost).
+  - id: cerbo_stale_since_ms
+    type: uint32_t
+    initial_value: '0'
+
   - id: start_attempt
     type: int
     restore_value: no
@@ -2160,27 +2163,32 @@ text_sensor:
     icon: "mdi:information"
     update_interval: 1s
     lambda: |-
-      if (!id(startup_delay_complete)) {
-        return {"Startup Delay Active"};
-      } else if (id(is_starting)) {
-        return {"Starting (" + std::to_string(id(start_attempt)) + "/" + std::to_string(1 + (int)id(retry_attempts).state) + ")"};
-      } else if (id(shutdown_generator).is_running()) {
-        return {"Stopping"};
-      } else if (!${output_feedback_fresh}) {
-        if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 2) {
-          return {"Push-Button Stop Not Confirmed - Feedback Unavailable"};
+      // Publish only when the text changes, so dashboards and Home Assistant are not sent a repeat every second.
+      const std::string text = [&]() -> std::string {
+        if (!id(startup_delay_complete)) {
+          return {"Startup Delay Active"};
+        } else if (id(is_starting)) {
+          return {"Starting (" + std::to_string(id(start_attempt)) + "/" + std::to_string(1 + (int)id(retry_attempts).state) + ")"};
+        } else if (id(shutdown_generator).is_running()) {
+          return {"Stopping"};
+        } else if (!${output_feedback_fresh}) {
+          if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 2) {
+            return {"Push-Button Stop Not Confirmed - Feedback Unavailable"};
+          }
+          return {"Output Feedback Unavailable"};
+        } else if (id(generator_running).state) {
+          if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 1) {
+            return {"Running - Push-Button Stop Failed"};
+          }
+          return {"Running"};
+        } else if (id(power_switch).state) {
+          return {"Power ON - Not Running"};
+        } else {
+          return {"Power OFF"};
         }
-        return {"Output Feedback Unavailable"};
-      } else if (id(generator_running).state) {
-        if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 1) {
-          return {"Running - Push-Button Stop Failed"};
-        }
-        return {"Running"};
-      } else if (id(power_switch).state) {
-        return {"Power ON - Not Running"};
-      } else {
-        return {"Power OFF"};
-      }
+      }();
+      if (id(generator_status).has_state() && id(generator_status).state == text) return {};
+      return text;
   
   - platform: template
     name: "Auto-Start Status"
@@ -2188,47 +2196,52 @@ text_sensor:
     icon: "mdi:auto-mode"
     update_interval: 1s
     lambda: |-
-      const uint32_t now = millis();
-      const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
-      // Battery charge run in progress (see Battery Charge Status for the full picture).
-      if (id(charge_run_active) && !id(auto_stop_pending)) {
-        if (!running) return {"Battery charge run, starting"};
-        const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
-        return {"Battery charge run, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
-      }
-      // A source released its run but another one still needs the generator.
-      if (id(auto_stop_deferred) && ${generator_active}) return {"Stop waiting for another source to release"};
-      if (id(auto_stop_pending)) {
-        if (!running) return {"Stopping"};
-        const int64_t run_ms = static_cast<int64_t>(now - id(session_start_time));
-        const int64_t min_left = static_cast<int64_t>(${auto_min_run_ms}) - run_ms;
-        if (min_left > 0) {
-          return {"Running, minimum run " + std::to_string((min_left + 59999) / 60000) + " min left"};
+      // Publish only when the text changes, so dashboards and Home Assistant are not sent a repeat every second.
+      const std::string text = [&]() -> std::string {
+        const uint32_t now = millis();
+        const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+        // Battery charge run in progress (see Battery Charge Status for the full picture).
+        if (id(charge_run_active) && !id(auto_stop_pending)) {
+          if (!running) return {"Battery charge run, starting"};
+          const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
+          return {"Battery charge run, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
         }
-        const int64_t since_request = static_cast<int64_t>(now - id(auto_stop_request_ms));
-        const int64_t left = static_cast<int64_t>(${auto_cooldown_ms}) - std::min(since_request, -min_left);
-        return {"Cooling down, stopping in " + std::to_string(std::max<int64_t>(left, 0) / 1000) + " s"};
-      }
-      // Cerbo Link (cerbo-link.yaml): the Cerbo relay is asking for a run.
-      if (id(cerbo_holding)) {
-        if (id(cerbo_stale_since_ms) != 0) return {"Cerbo link lost, holding run"};
-        return {running ? "Cerbo relay closed, generator running" : "Cerbo relay closed, starting"};
-      }
-      if (id(sched_holds_run) && ${generator_active}) return {"Scheduled run in progress"};
-      const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
-      const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
-      if (${contact_closed}) {
-        if (!id(contact_confirmed) && ${quiet_solar_blocked}) return {"Contact closed, waiting for quiet hours to end"};
-        if (id(contact_confirmed)) return {running ? "Contact closed, generator running" : "Idle"};
-        if (!id(startup_delay_complete)) return {"Contact closed, waiting for startup delay"};
-        if (${travel_on}) return {"Contact closed, blocked by travel mode"};
-        if (steady_left > 0) return {"Contact closed, starting in " + std::to_string((steady_left + 999) / 1000) + " s"};
-        return {"Contact closed, starting"};
-      }
-      if (id(contact_confirmed) && ${generator_active}) {
-        return {"Contact open, stop request in " + std::to_string(std::max<int64_t>(steady_left, 0) / 1000) + " s"};
-      }
-      return {"Idle"};
+        // A source released its run but another one still needs the generator.
+        if (id(auto_stop_deferred) && ${generator_active}) return {"Stop waiting for another source to release"};
+        if (id(auto_stop_pending)) {
+          if (!running) return {"Stopping"};
+          const int64_t run_ms = static_cast<int64_t>(now - id(session_start_time));
+          const int64_t min_left = static_cast<int64_t>(${auto_min_run_ms}) - run_ms;
+          if (min_left > 0) {
+            return {"Running, minimum run " + std::to_string((min_left + 59999) / 60000) + " min left"};
+          }
+          const int64_t since_request = static_cast<int64_t>(now - id(auto_stop_request_ms));
+          const int64_t left = static_cast<int64_t>(${auto_cooldown_ms}) - std::min(since_request, -min_left);
+          return {"Cooling down, stopping in " + std::to_string(std::max<int64_t>(left, 0) / 1000) + " s"};
+        }
+        // Cerbo Link (cerbo-link.yaml): the Cerbo relay is asking for a run.
+        if (id(cerbo_holding)) {
+          if (id(cerbo_stale_since_ms) != 0) return {"Cerbo link lost, holding run"};
+          return {running ? "Cerbo relay closed, generator running" : "Cerbo relay closed, starting"};
+        }
+        if (id(sched_holds_run) && ${generator_active}) return {"Scheduled run in progress"};
+        const int64_t elapsed = static_cast<int64_t>(now - id(contact_since_ms));
+        const int64_t steady_left = static_cast<int64_t>(${auto_steady_ms}) - elapsed;
+        if (${contact_closed}) {
+          if (!id(contact_confirmed) && ${quiet_solar_blocked}) return {"Contact closed, waiting for quiet hours to end"};
+          if (id(contact_confirmed)) return {running ? "Contact closed, generator running" : "Idle"};
+          if (!id(startup_delay_complete)) return {"Contact closed, waiting for startup delay"};
+          if (${travel_on}) return {"Contact closed, blocked by travel mode"};
+          if (steady_left > 0) return {"Contact closed, starting in " + std::to_string((steady_left + 999) / 1000) + " s"};
+          return {"Contact closed, starting"};
+        }
+        if (id(contact_confirmed) && ${generator_active}) {
+          return {"Contact open, stop request in " + std::to_string(std::max<int64_t>(steady_left, 0) / 1000) + " s"};
+        }
+        return {"Idle"};
+      }();
+      if (id(auto_start_status).has_state() && id(auto_start_status).state == text) return {};
+      return text;
 
   # --- Battery charge run status ---
   - platform: template
@@ -2237,34 +2250,39 @@ text_sensor:
     icon: "mdi:battery-charging-wireless"
     update_interval: 1s
     lambda: |-
-      if (!id(battery_charge_enabled).state) return {"Off"};
-      const uint32_t now = millis();
-      const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
-      if (id(charge_run_active)) {
-        if (!running) return {"Charge run starting"};
-        const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
-        return {"Charging, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
-      }
-      if (id(charge_stopping) && ${generator_active}) return {"Charge run complete, stopping"};
-      if (id(charge_block_code) == 4) return {"Battery reading invalid, no start"};
-      if (id(charge_low_active)) {
-        char volts[16];
-        snprintf(volts, sizeof(volts), "%.1f V", id(battery_voltage).state);
-        switch (id(charge_block_code)) {
-          case 1: return {std::string("Battery too low to start (") + volts + ")"};
-          case 2: {
-            const int64_t left = static_cast<int64_t>(${charge_rate_limit_ms}) - static_cast<int64_t>(now - id(charge_last_run_ms));
-            return {"Held back by 6 h limit, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
-          }
-          case 3: return {"Waiting for startup delay or lockout"};
-          case 5: return {"Blocked by travel mode"};
-          case 6: return {"Held back by quiet hours"};
-          default: break;
+      // Publish only when the text changes, so dashboards and Home Assistant are not sent a repeat every second.
+      const std::string text = [&]() -> std::string {
+        if (!id(battery_charge_enabled).state) return {"Off"};
+        const uint32_t now = millis();
+        const bool running = id(generator_running).has_state() && id(generator_running).state && id(last_running_state);
+        if (id(charge_run_active)) {
+          if (!running) return {"Charge run starting"};
+          const int64_t left = static_cast<int64_t>(${charge_run_ms}) - static_cast<int64_t>(now - id(session_start_time));
+          return {"Charging, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
         }
-        const int64_t left = static_cast<int64_t>(${charge_delay_ms}) - static_cast<int64_t>(now - id(charge_low_since_ms));
-        return {std::string("Battery low (") + volts + "), run in " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
-      }
-      return {"Armed, battery OK"};
+        if (id(charge_stopping) && ${generator_active}) return {"Charge run complete, stopping"};
+        if (id(charge_block_code) == 4) return {"Battery reading invalid, no start"};
+        if (id(charge_low_active)) {
+          char volts[16];
+          snprintf(volts, sizeof(volts), "%.1f V", id(battery_voltage).state);
+          switch (id(charge_block_code)) {
+            case 1: return {std::string("Battery too low to start (") + volts + ")"};
+            case 2: {
+              const int64_t left = static_cast<int64_t>(${charge_rate_limit_ms}) - static_cast<int64_t>(now - id(charge_last_run_ms));
+              return {"Held back by 6 h limit, " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min left"};
+            }
+            case 3: return {"Waiting for startup delay or lockout"};
+            case 5: return {"Blocked by travel mode"};
+            case 6: return {"Held back by quiet hours"};
+            default: break;
+          }
+          const int64_t left = static_cast<int64_t>(${charge_delay_ms}) - static_cast<int64_t>(now - id(charge_low_since_ms));
+          return {std::string("Battery low (") + volts + "), run in " + std::to_string((std::max<int64_t>(left, 0) + 59999) / 60000) + " min"};
+        }
+        return {"Armed, battery OK"};
+      }();
+      if (id(battery_charge_status).has_state() && id(battery_charge_status).state == text) return {};
+      return text;
 
   # --- Schedules, exercise run and quiet hours ---
   - platform: template

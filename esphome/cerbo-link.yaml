@@ -82,20 +82,10 @@ globals:
     type: bool
     initial_value: 'false'
 
-  # The Cerbo is still asking for a run. Used for arbitration with the other automatic sources.
-  - id: cerbo_holding
-    type: bool
-    initial_value: 'false'
-
   # A held-back closure (travel mode or quiet hours) was logged; cleared when the relay opens or the block ends.
   - id: cerbo_block_logged
     type: bool
     initial_value: 'false'
-
-  # When the link/data was first lost while holding (0 = not lost).
-  - id: cerbo_stale_since_ms
-    type: uint32_t
-    initial_value: '0'
 
 switch:
   - platform: template

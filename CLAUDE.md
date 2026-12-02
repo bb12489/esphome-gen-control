@@ -4,108 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ESPHome-based generator control system for a Predator 5000 portable generator using an ESP32-C6 microcontroller. Provides automated start/stop sequences, battery monitoring, hour meter tracking, oil change reminders, and integration with Victron Energy systems via external control.
+ESPHome-based generator start/stop controller for portable generators (built around the Predator 5000), running on a 4-channel ESP32 relay board. Provides guarded start/stop sequences with five relay profiles, solar/inverter auto-start (GPIO15 contact or an optional Cerbo GX link over MQTT), battery charge run, schedules, quiet hours, travel mode, an activity log, hour meter and maintenance reminders, and an embedded web dashboard with a wiring guide.
 
-**Supported Hardware Platforms**: Bevrlink 4-channel relay board (off-the-shelf) OR custom PCB (cost-optimized)
-**Main Config**: `esphome/predator5000-esphome.yaml`
+**Main Config**: `esphome/predator5000-esphome.yaml` (optional package: `esphome/cerbo-link.yaml`)
 
-## Hardware Platform Options
+## Supported Hardware
 
-This project supports **two hardware platforms** with identical firmware functionality:
-
-### Option 1: Bevrlink 4-Channel Relay Board (Recommended for beginners)
-
-**Overview**: Off-the-shelf development board solution
-- **Microcontroller**: ESP32-C6-DevKitC-1 module
-- **Relay Board**: Bevrlink 4-channel relay board (12V coils, SRD-12VDC-SLC)
-- **Sensor**: Separate INA3221 R010 module (I2C voltage/current monitor)
-- **Power Input**: 12V from generator battery only
-- **Network**: WiFi only
-- **GPIO Expansion**: Limited (uses DevKit pin headers)
-- **Cost**: ~$35-45 (relay board) + ~$18 (INA3221) = **~$53-63 total**
-- **Documentation**: See `Documentation/install-guide-bevrlink.md`
-
-**Best For**:
-- First-time builds and prototyping
-- Proven, readily available components
-- No PCB manufacturing wait time
-- Users who prefer off-the-shelf modules
-- Quick deployment
-
-**Advantages**:
-- No custom PCB design/manufacturing needed
-- Easy to source components
-- Well-documented and tested
-- Can use existing DevKit for other projects
-
-### Option 2: Custom PCB (Recommended for volume/advanced users)
-
-**Overview**: Integrated custom-designed PCB solution
-- **Microcontroller**: ESP32-C6-WROOM-1-N4 module (4MB flash, direct integration)
-- **Relays**: 4× SRD-05VDC-SL-C (5V coils, integrated on PCB)
-- **Sensor**: INA3221 R010 module (socket mount)
-- **Power Input Options** (modular, populate as needed):
-  - 12V battery (always supported)
-  - USB-C Power Delivery (+$1)
-  - Power over Ethernet with full Ethernet connectivity (+$9)
-- **Network**: WiFi and/or Ethernet (10/100 Mbps with W5500 controller)
-- **GPIO Expansion**: 2×10 header exposing 12-16 unused GPIOs
-- **Cost**:
-  - Base (battery only): **~$38** (qty 5) or **~$22** (qty 50)
-  - +USB-C PD: ~$39 (qty 5) or ~$23 (qty 50)
-  - +PoE+Ethernet: ~$47 (qty 5) or ~$31 (qty 50)
-  - Fully loaded: ~$48 (qty 5) or ~$32 (qty 50)
-- **Documentation**: See `Documentation/install-guide-custom-pcb.md`
-
-**Best For**:
-- Volume production (multiple units)
-- Cost optimization at scale
-- PoE/Ethernet requirements
-- Remote installations (single cable for power + network)
-- Custom installations with expansion needs
-
-**Advantages**:
-- Lower cost at volume ($22-32 vs $53-63 per unit)
-- Integrated design (smaller, more professional)
-- Multiple power input options
-- Ethernet connectivity option (more reliable than WiFi)
-- GPIO expansion headers for custom features
-- Optional USB-C PD for bench testing
-
-**Design Files**: PCB design files (KiCad) are not yet published in this repository.
-
-### Hardware Comparison
-
-| Feature | Bevrlink Board | Custom PCB |
-|---------|---------------|------------|
-| **Ease of Assembly** | Easy (plug-and-play modules) | Moderate (some SMT pre-assembled, through-hole soldering required) |
-| **Cost (single unit)** | ~$53-63 | ~$38-48 |
-| **Cost (qty 50)** | ~$53-63 each | ~$22-32 each |
-| **Lead Time** | Immediate (off-the-shelf) | 1-2 weeks (PCB manufacturing) |
-| **Power Options** | Battery only | Battery, USB-C PD, or PoE |
-| **Network** | WiFi only | WiFi and/or Ethernet |
-| **Size** | Larger (separate modules) | Compact (integrated design) |
-| **GPIO Expansion** | Limited | 16 GPIOs on header |
-| **Replaceability** | Easy (modular) | Moderate (integrated) |
-| **Best Use Case** | Quick builds, prototyping | Volume production, PoE installations |
-
-### Choosing Your Platform
-
-**Choose Bevrlink if you**:
-- Need a single unit quickly
-- Prefer off-the-shelf, proven components
-- Want easy assembly with no PCB manufacturing
-- Don't need Ethernet connectivity
-- Are building your first generator control system
-
-**Choose Custom PCB if you**:
-- Need multiple units (cost savings at scale)
-- Require PoE + Ethernet (single-cable installation)
-- Want the most compact/professional solution
-- Need GPIO expansion for custom features
-- Are comfortable with PCB assembly or want to optimize costs
-
-**Note**: Both platforms use the **same ESPHome firmware** with only minor configuration differences (Ethernet section for custom PCB with PoE option).
+- **Reference board**: Bevrlink 4-channel ESP32-C6 relay board (built-in ESP32-C6, four SRD-12VDC-SL-C relays, 12 V input). The firmware's pin map matches it.
+- **Generic 4-channel ESP32 relay boards** (ESP32, ESP32-S3, ESP32-C6) also work after adjusting `esp32: board:`, the four relay pins and their `inverted` polarity, the I2C pins and the GPIO15 contact pin.
+- **Run detection hardware is a work in progress.** The firmware currently reads an INA3221 R010 (channel 1 generator DC output, channel 2 starter battery). A better way to sense the generator's AC or DC output is still being worked out, so the README does not document INA3221 wiring and marks battery voltage/health and the battery charge run as pending.
 
 ## Development Commands
 
@@ -211,7 +118,7 @@ Five automatic sources can start the generator. All of them start **only** throu
 
 **Schedules**: time is `sntp` (`sntp_time`, used by all logic) plus `homeassistant`; zone from the `timezone` substitution (default UTC). No RTC, so `${clock_valid}` is false after boot until a sync and `schedule_tick` does nothing. Slots fire only within 3 minutes after their start time (persisted `sched_fired` epoch minutes). `exercise_last_long_run` is set in the `generator_running` on_release lambda.
 
-**Cerbo link** (`esphome/cerbo-link.yaml`, a package): `mqtt:` client (`enable_on_boot: false`, no discovery, no topic prefix), "Cerbo Link" switch (default off, restored), 30 s `R/<portalId>/keepalive`, `cerbo_tick` (1 s) following `N/<portalId>/system/0/Relay/<n>/State`. Broker, port, Portal ID and relay come from the `cerbo_*` substitutions. Fresh = link on, MQTT connected, parsed 0/1 value younger than 90 s; data is cleared on every connect; missing, stale or unparsable data is never "closed" and never starts. Link or data lost while holding: keep running 10 min, then `auto_stop_request("cerbo link lost")` (still subject to arbitration). The relay topic is not yet verified on a live Cerbo. Docs: `Documentation/external-control-guide.md`.
+**Cerbo link** (`esphome/cerbo-link.yaml`, an optional package, commented out under `packages:` by default because MQTT costs about 7% of flash): `mqtt:` client (`enable_on_boot: false`, no discovery, no topic prefix), "Cerbo Link" switch (default off, restored), 30 s `R/<portalId>/keepalive`, `cerbo_tick` (1 s) following `N/<portalId>/system/0/Relay/<n>/State`. Broker, port, Portal ID and relay come from the `cerbo_*` substitutions. `cerbo_holding` and `cerbo_stale_since_ms` live in the main file (default false/0) so arbitration compiles without the package. Fresh = link on, MQTT connected, parsed 0/1 value younger than 90 s; data is cleared on every connect; missing, stale or unparsable data is never "closed" and never starts. Link or data lost while holding: keep running 10 min, then `auto_stop_request("cerbo link lost")` (still subject to arbitration). The relay topic is not yet verified on a live Cerbo. Docs: `Documentation/external-control-guide.md`.
 
 ### Start Source, Travel Mode, Armed Indicator and Activity Log
 
@@ -220,6 +127,11 @@ Five automatic sources can start the generator. All of them start **only** throu
 - **Travel Mode** (switch `travel_mode`, `RESTORE_DEFAULT_OFF`): blocks every automatic start (see above). Manual starts and a running generator are untouched; a pending automatic stop still happens. Turning it off with the contact closed and not yet confirmed restarts the contact steady time. Every new automatic source must go through `auto_start_request`.
 - **Armed**: binary sensor "Auto-Start Armed" = startup delay done, travel mode off, no failed-start lockout, output feedback healthy (`feedback_healthy`), and not `quiet_solar_blocked`. Text sensor "Auto-Start Armed Reason" gives `Armed`, `Startup delay`, `Travel mode`, `Lockout N min`, `Feedback lost`, `Quiet hours until HH:MM` (armed stays on unless the solar block is on; the note says battery/schedule/exercise are held) or `Clock not set — schedules paused` (only while quiet hours, schedules or exercise are enabled; armed stays on because the contact still works).
 - **Activity log**: script `log_event(msg)` appends to RAM-only parallel vectors (`event_msgs`, `event_ms`, `event_epoch`, max 20, oldest dropped, messages cut to 44 characters) and `refresh_activity_log` republishes text sensors "Activity Log 1" to "Activity Log 4" (newest first, five `age|text` lines each, under 255 characters) and "Activity Latest" (also every 30 s so relative ages advance). `event_epoch` stores the real timestamp from `event_epoch_now` when the clock is valid, else 0; the dashboard still shows relative ages. Every automatic source logs its events (due/skipped/blocked, low battery, too low to start, Cerbo relay closed/opened/link lost/recovered/link-lost stop, run complete).
+
+### Timers and Status Text
+
+- One `interval: 1s` runs, in order: `auto_start_tick`, the output-feedback lost/restored check, `schedule_tick`, `battery_charge_tick`. `cerbo_tick` has its own 1 s interval inside the package. Keep new per-second work in that single interval.
+- Template text sensors that refresh every second (Generator Status, Auto-Start Status, Battery Charge Status, Run Summary, Auto-Start Armed Reason) publish only when their text changes (`return {}` otherwise), so dashboards and Home Assistant aren't sent repeats. Follow the same pattern for new status text.
 
 ### Hour Meter & Maintenance Tracking
 
@@ -308,11 +220,10 @@ See the [dashboard setup guide](Documentation/dashboard-setup-guide.md) for cont
 - `web_server: version: 2` required for proper functionality
 - OTA updates fully supported
 
-### Power Considerations
-- ESP32 powered by USB or 5V supply (not directly from 12V battery)
-- Relays energized from board's 5V → requires adequate power supply
-- INA3221 module uses 3.3V from ESP32 VCC
-- Generator and battery monitored via parallel voltage taps (high-side sensing)
+### Power and Logging
+- The Bevrlink board runs from the generator's 12 V starter battery and drives 12 V relay coils; generic boards may need a buck converter.
+- `logger: level: INFO` keeps flash use and log traffic down. Raise it to `DEBUG` only while troubleshooting.
+- Never connect generator AC to the board or the sensor inputs.
 
 ## Testing Checklist
 
@@ -329,19 +240,13 @@ After configuration changes:
 
 ## Documentation Structure
 
-### Hardware-Specific Guides
-- `Documentation/hardware-selection-guide.md`: Comparison of Bevrlink vs Custom PCB platforms
-- `Documentation/install-guide-bevrlink.md`: Bevrlink board installation, wiring, first-time setup
-- `Documentation/install-guide-custom-pcb.md`: Custom PCB assembly, power options, installation
-
-### Shared Guides (Both Platforms)
-- `Documentation/battery-monitoring-guide.md`: INA3221 R010 installation and wiring guide
-- `Documentation/external-control-guide.md`: CerboGX integration, two-wire control wiring
-- `Documentation/dashboard-setup-guide.md`: Embedded dashboard setup and generator profiles
-
-### Project Documentation
-- `CHANGELOG.md`: Project changelog
-- `CLAUDE.md`: This file - development guidance and architecture overview
+- `README.md`: overview, supported hardware, installation and usage (with screenshots in `Documentation/images/`)
+- `Documentation/dashboard-setup-guide.md`: dashboard access, relay profiles, travel mode, activity log, schedules, battery charge run
+- `Documentation/external-control-guide.md`: GPIO15 contact and Cerbo GX (wired and over WiFi), timing and arbitration
+- `Documentation/generator-profile-review.md`: researched generator models and proposed relay mappings
+- `Documentation/wiring-profiles.json` + `Documentation/wiring-guide.html`: wiring guide data and standalone guide
+- `CHANGELOG.md`: release notes
+- `LICENSE`: MIT
 
 ### External References
 

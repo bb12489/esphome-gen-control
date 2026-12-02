@@ -9,9 +9,9 @@
   "models": [
     {
       "name": "Predator 5000",
-      "status": "Project installation guide",
-      "context": "Predator 5000 preset · Bevrlink four-channel board. Compare your harness to the source before connecting.",
-      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/install-guide-bevrlink.md",
+      "status": "Project reference wiring · default relay profile",
+      "context": "Predator 5000 preset on the Bevrlink four-channel board. Confirm each terminal with a meter and the generator manual before connecting.",
+      "source": "https://github.com/bb12489/esphome-gen-control#installation",
       "steps": [
         {
           "relay": "K1",
@@ -29,7 +29,7 @@
           "contact": "NC",
           "a": "Power switch · terminal 5",
           "b": "Power switch · terminal 6",
-          "note": "Use the NC contact for the kill circuit. Verify the original OFF contact behavior and switch position against the installation guide.",
+          "note": "Use the NC contact for the kill circuit. Verify the original OFF contact behavior and switch position with a meter before connecting.",
           "colors": [
             "Black",
             "Grey"
