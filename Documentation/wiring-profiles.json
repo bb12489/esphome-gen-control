@@ -169,33 +169,31 @@
     },
     {
       "name": "Cummins Onan HGJBB-112xA",
-      "status": "Third-party controller-mini drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
-      "context": "controller-mini in momentary mode (terminal 6 open). Leave the local switch in REMOTE (center). Third-party cranks until AC feedback; our preset pulses at most 2,000 ms, so confirm the set starts within that time and add isolated DC run feedback.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=281",
+      "status": "Third-party installation drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
+      "context": "Separate momentary start and stop inputs on the P2 remote connector. Leave the local switch in REMOTE (center). Our momentary preset pulses at most 2,000 ms, so confirm the set starts within that time, and add an isolated DC run-feedback signal.",
+      "source": "https://www.cummins.com/sites/default/files/rv-manuals/A031C172.pdf#page=40",
       "steps": [
         {
           "relay": "K1",
           "contact": "NO",
           "a": "P2 pin A · common",
           "b": "P2 pin C · start",
-          "note": "Pulses start. Onan cranks the starter, which powers the generator electronics. Jumper pin A to both K1 COM and K2 COM, as Third-party jumpers terminals 14 and 15.",
-          "ref": "K1 · terminals 13/14 (START)"
+          "note": "Pulses start. Onan cranks the starter, which powers the generator electronics. Jumper pin A to both K1 COM and K2 COM."
         },
         {
           "relay": "K2",
           "contact": "NO",
           "a": "P2 pin A · common",
           "b": "P2 pin B · stop",
-          "note": "Pulses stop. Shorts ignition to ground like the local switch. Pin F is unused.",
-          "ref": "K2 · terminals 15/16 (STOP)"
+          "note": "Pulses stop. Shorts ignition to ground like the local switch. Pin F is unused."
         }
       ]
     },
     {
       "name": "Honda EU3000is",
-      "status": "Third-party controller-mini drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
-      "context": "controller-mini in momentary mode (terminal 6 open). Leave the combination switch ON. Third-party uses the generator’s 12 V DC output receptacle as run feedback; verify polarity, DC range and transients at that receptacle before adapting it for channel 1.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=160",
+      "status": "Third-party installation drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
+      "context": "Separate crank and ignition-stop circuits. Leave the combination switch ON. The generator's 12 V DC output receptacle can serve as run feedback; verify its polarity, DC range and transients before connecting it to the run-detection input.",
+      "source": "https://cdn.powerequipment.honda.com/pe/pdf/manuals/31ZT7601.pdf#page=65",
       "steps": [
         {
           "relay": "K1",
@@ -206,8 +204,7 @@
           "colors": [
             "Black/White",
             "White"
-          ],
-          "ref": "K1 · terminals 13/14 (START)"
+          ]
         },
         {
           "relay": "K2",
@@ -218,8 +215,7 @@
           "colors": [
             "Green",
             "Black"
-          ],
-          "ref": "K2 · terminals 15/16 (STOP)"
+          ]
         }
       ],
       "harness": [
@@ -239,14 +235,13 @@
           "terminal": "IG · ignition stop",
           "color": "Black"
         }
-      ],
-      "oem": "https://cdn.powerequipment.honda.com/pe/pdf/manuals/31ZT7601.pdf#page=65"
+      ]
     },
     {
       "name": "Generac GP6500E",
-      "status": "Third-party controller-mini drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
-      "context": "controller-mini in momentary mode (terminal 6 open), 2017 drawing. Third-party fuses the ground lead with a 10 A fuse; keep it. Third-party uses AC output for run feedback, so add an isolated DC run signal for channel 1.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=94",
+      "status": "Third-party installation drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
+      "context": "Key-switch crank and ignition stop (2017 harness). Fuse the ground lead with a 10 A fuse. Add an isolated DC run-feedback signal; never connect generator AC to the board.",
+      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/generator-profile-review.md",
       "steps": [
         {
           "relay": "K1",
@@ -257,20 +252,18 @@
           "colors": [
             "Green/Yellow",
             "Black/White"
-          ],
-          "ref": "K1 · terminals 13/14 (START)"
+          ]
         },
         {
           "relay": "K2",
           "contact": "NO",
           "a": "E · ground (10 A fuse)",
           "b": "IG · ignition coil",
-          "note": "Grounds ignition to stop. Third-party labels this wire “Bl”; confirm black versus blue on your harness.",
+          "note": "Grounds ignition to stop. The source drawing labels this wire “Bl”; confirm black versus blue on your harness.",
           "colors": [
             "Green/Yellow",
             ""
-          ],
-          "ref": "K2 · terminals 15/16 (STOP)"
+          ]
         }
       ],
       "harness": [
@@ -290,9 +283,9 @@
     },
     {
       "name": "Champion 100165",
-      "status": "Third-party controller-mini drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
-      "context": "controller-mini in momentary mode. Stopping must ground two circuits at once, so Third-party’s K2 drives two external 12 V pilot relays (5–20 A). Using the same pilot relays keeps this compatible with the current preset. Driving K2 and K4 directly would need a firmware change.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=35",
+      "status": "Third-party installation drawing · momentary contact mapping · pulse timing unverified · hardware-untested",
+      "context": "Stopping must ground two circuits at once, so K2 drives two external 12 V pilot relays (5–20 A). Using pilot relays keeps this compatible with the momentary preset. Driving K2 and K4 directly would need a firmware change.",
+      "source": "https://www.championpowerequipment.com/wp-content/uploads/2021/05/100165-EPL-english.pdf#page=10",
       "steps": [
         {
           "relay": "K1",
@@ -303,8 +296,7 @@
           "colors": [
             "Green/Yellow",
             "Black/White"
-          ],
-          "ref": "K1 · terminals 13/14 (START)"
+          ]
         },
         {
           "relay": "K2",
@@ -315,8 +307,7 @@
           "colors": [
             "Red",
             ""
-          ],
-          "ref": "K2 · terminals 15/16 (STOP) → 2 pilot relays"
+          ]
         }
       ],
       "harness": [
@@ -337,29 +328,27 @@
           "color": "Black"
         },
         {
-          "terminal": "6 · fuel solenoid (Third-party code L)",
+          "terminal": "6 · fuel solenoid (code L)",
           "color": "Blue"
         }
-      ],
-      "oem": "https://www.championpowerequipment.com/wp-content/uploads/2021/05/100165-EPL-english.pdf#page=10"
+      ]
     },
     {
       "name": "Honda EU7000is",
-      "status": "Third-party controller drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
-      "context": "controller-mini in key-switch mode (terminal 6 to +12 V): maintained ignition plus momentary start. Our K3 holds ignition and K1 cranks until run is confirmed. Set Key Switch Preheat Time to 0. The profile also energizes K2; leave it disconnected. PL (green/blue) goes to ground when running and must be inverted to DC for channel 1.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=171",
+      "status": "Third-party installation drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
+      "context": "Maintained ignition plus momentary start. Our K3 holds ignition and K1 cranks until run is confirmed. Set Key Switch Preheat Time to 0. The profile also energizes K2; leave it disconnected. PL (green/blue) goes to ground when running and must be inverted to DC for run detection.",
+      "source": "https://publications.powerequipment.honda.com/details/61Z37000E6",
       "steps": [
         {
           "relay": "K3",
           "contact": "NO",
           "a": "MAIN SW",
           "b": "MAIN SW 2",
-          "note": "Maintained ignition. Restores the original MAIN SW jumper only while K3 is energized, so the generator cannot run with the board off. Third-party recommends a bypass switch across this pair for manual use.",
+          "note": "Maintained ignition. Restores the original MAIN SW jumper only while K3 is energized, so the generator cannot run with the board off. Add a bypass switch across this pair if you want manual operation.",
           "colors": [
             "White/Blue",
             "Brown/Blue"
-          ],
-          "ref": "K2 · terminals 15/16 (ignition, maintained)"
+          ]
         },
         {
           "relay": "K1",
@@ -370,8 +359,7 @@
           "colors": [
             "Green",
             "White/Green"
-          ],
-          "ref": "K1 · terminals 13/14 (crank)"
+          ]
         }
       ],
       "harness": [
@@ -399,21 +387,20 @@
     },
     {
       "name": "Yamaha EF4500iSDE",
-      "status": "Third-party controller drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
-      "context": "controller-mini-Y in key-switch mode, Samlex variant (the sheet also references EF6300iSDE). Leave the generator switch OFF. The key switch profile holds K2 and K3 while running and cranks K1 until run is confirmed. Set Key Switch Preheat Time to 0. The 8.5 V minimum on the drawing belongs to the controller. Verify a conditioned run-only DC signal above our 10 V threshold and within the input rating.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=334",
+      "status": "Third-party installation drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
+      "context": "Maintained run with coordinated shutdown relays (the source sheet also references EF6300iSDE). Leave the generator switch OFF. The key switch profile holds K2 and K3 while running and cranks K1 until run is confirmed. Set Key Switch Preheat Time to 0. Verify a conditioned run-only DC signal for run detection.",
+      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/generator-profile-review.md",
       "steps": [
         {
           "relay": "K3",
           "contact": "NO",
           "a": "B+ · supply",
           "b": "ON · run",
-          "note": "Maintained run supply. Replaces Third-party’s third pilot relay (30/87, B+ to ON).",
+          "note": "Maintained run supply. Replaces an external pilot relay (30/87, B+ to ON).",
           "colors": [
             "Red",
             "Red/Black"
-          ],
-          "ref": "K2 → pilot relay 30/87"
+          ]
         },
         {
           "relay": "K1",
@@ -424,8 +411,7 @@
           "colors": [
             "Red",
             "Red/White"
-          ],
-          "ref": "K1 · terminals 13/14 (START)"
+          ]
         },
         {
           "relay": "K2",
@@ -436,8 +422,7 @@
           "colors": [
             "Red",
             ""
-          ],
-          "ref": "K2 · terminals 15/16 → 2 shutdown relays"
+          ]
         }
       ],
       "harness": [
@@ -461,9 +446,9 @@
     },
     {
       "name": "Kubota GL11000-USA",
-      "status": "Third-party controller drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
-      "context": "Full controller (five relays): glow plug, crank, ignition, shutdown and load. Shutdown and load are unused here. The Third-party controller jumpers all three relay commons to terminal 30 (fused B+, red) through a 10 A fuse. Set Key Switch Preheat Time and Crank Time from the OEM manual. The profile also energizes K2; leave it disconnected.",
-      "source": "https://third-partyelectronics.com/content/product_pdfs/All%20Hookup%20Diagrams%20Merged.pdf#page=221",
+      "status": "Third-party installation drawing · key-switch contact mapping · sequence timing unverified · hardware-untested",
+      "context": "Glow plug, crank and ignition circuits, operated through the machine's own relays. All three relay commons share terminal 30 (fused B+, red) through a 10 A fuse. Set Key Switch Preheat Time and Crank Time from the OEM manual. The profile also energizes K2; leave it disconnected.",
+      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/generator-profile-review.md",
       "steps": [
         {
           "relay": "K3",
@@ -474,8 +459,7 @@
           "colors": [
             "Red",
             "Red/White"
-          ],
-          "ref": "controller K3 IGNITION · terminals 24/25"
+          ]
         },
         {
           "relay": "K4",
@@ -486,8 +470,7 @@
           "colors": [
             "Red",
             "Yellow/Green"
-          ],
-          "ref": "controller K1 GLOW PLUG · terminals 20/21"
+          ]
         },
         {
           "relay": "K1",
@@ -498,8 +481,7 @@
           "colors": [
             "Red",
             "Black/Red"
-          ],
-          "ref": "controller K2 CRANK · terminals 22/23"
+          ]
         }
       ],
       "harness": [

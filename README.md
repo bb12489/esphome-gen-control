@@ -29,7 +29,7 @@ Remote start, stop and automation for portable generators, running on a 4-channe
   - key switch (ignition + crank, optional diesel preheat);
   - single push-button.
   You can change the profile from the dashboard without reflashing.
-- **Interactive wiring guide.** It walks you through each relay connection with wire colors, mapped from the Third-party controller drawings. Generator profiles sync from this repo, so new models appear without a firmware update.
+- **Interactive wiring guide.** It walks you through each relay connection with wire colors, based on OEM manuals and installation drawings. Generator profiles sync from this repo, so new models appear without a firmware update.
 - **Local-first.** The dashboard is served by the controller itself, in light or dark mode, and fits on a phone. Home Assistant discovers every entity through ESPHome's native API, with encryption. Firmware updates install over WiFi.
 
 | | |
