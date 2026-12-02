@@ -183,6 +183,9 @@ The persistent **Relay Profile** select (index stored in `relay_profile_index`, 
 | 1 | Maintained two-wire | K3 COM/NO held closed to run |
 | 2 | Momentary start and stop | K1 pulse start, K2 pulse stop (`Relay Pulse Duration`) |
 | 3 | Key switch (ignition + crank) | K2+K3 held while running, optional K4 preheat (`Key Switch Preheat Time`), K1 cranks until run confirmed or `Key Switch Crank Time` |
+| 4 | Single push-button (start/stop) | K1 presses a toggle ENGINE START/STOP button (`Push-Button Press Time` to start, `Push-Button Stop Press Time` to stop); see below |
+
+**Single push-button profile (index 4)**: one press toggles, so the firmware only presses when run feedback is fresh and confirms the opposite state. Start presses K1 only while `confirmed_stopped` (re-checked before every retry press), then waits 15 s for confirmed running; retries and the failed-start lockout come from `start_sequence`. Stop presses K1 only when feedback is fresh and running, waits 15 s for confirmed stopped, presses once more if still running, then logs a stop failure and sets `pushbutton_stop_note` (shown in Generator Status). Stale or unknown feedback never gets a press (`pushbutton_stop_note` = 2). Numbers: `Push-Button Press Time` and `Push-Button Stop Press Time` (0.2-5 s, default 1.0 s, persisted, gated by `relay_settings_idle`). K2, K3 and K4 are unused.
 
 Profile and timing changes are rejected unless `relay_settings_idle` holds (fresh stopped feedback, all relays off, no external request). Per-model wiring data is in `Documentation/wiring-profiles.json` (schema 1). The dashboard's Wiring guide tab syncs it from GitHub `main`, and `Documentation/wiring-guide.html` loads the same dashboard script in guide-only mode. After editing the JSON, run `python3 scripts/embed_wiring_data.py` to refresh the built-in fallback in `esphome/ui/dashboard.js` (`--check` verifies it).
 

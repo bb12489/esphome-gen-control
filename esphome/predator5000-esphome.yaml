@@ -4,6 +4,7 @@ substitutions:
   maintained_profile: "1"
   momentary_profile: "2"
   keyswitch_profile: "3"
+  pushbutton_profile: "4"
   # A valid reading must arrive within 5s of the 1s INA3221 polling interval.
   output_feedback_fresh: "(id(output_voltage_valid) && millis() - id(output_voltage_sample_ms) <= 5000u)"
   relay_settings_idle: >-
@@ -36,13 +37,15 @@ esphome:
     priority: -100
     then:
       - lambda: |-
-          if (id(relay_profile_index) > ${keyswitch_profile}) {
+          if (id(relay_profile_index) > ${pushbutton_profile}) {
             id(relay_profile_index) = ${predator_profile};
           }
           id(relay_profile).publish_state(id(relay_profile_index));
           id(relay_pulse_duration).publish_state(std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u));
           id(keyswitch_crank_time).publish_state(std::clamp<uint32_t>(id(keyswitch_crank_ms), 1000u, 15000u) / 1000.0f);
           id(keyswitch_preheat_time).publish_state(std::min<uint32_t>(id(keyswitch_preheat_ms), 30000u) / 1000.0f);
+          id(pushbutton_press_time).publish_state(std::clamp<uint32_t>(id(pushbutton_press_ms), 200u, 5000u) / 1000.0f);
+          id(pushbutton_stop_press_time).publish_state(std::clamp<uint32_t>(id(pushbutton_stop_press_ms), 200u, 5000u) / 1000.0f);
       - script.execute:
           id: log_event
           msg: "Controller started"
@@ -311,6 +314,25 @@ globals:
   - id: event_epoch
     type: std::vector<uint32_t>
 
+  # --- Single push-button (start/stop) profile ---
+  # K1 presses the generator's own toggle button for these times (ms).
+  - id: pushbutton_press_ms
+    type: uint32_t
+    restore_value: yes
+    initial_value: '1000'
+
+  - id: pushbutton_stop_press_ms
+    type: uint32_t
+    restore_value: yes
+    initial_value: '1000'
+
+  # Last push-button stop outcome shown in Generator Status:
+  # 0 = none, 1 = still running after two stop presses, 2 = no press sent or not confirmed (feedback stale).
+  - id: pushbutton_stop_note
+    type: int
+    restore_value: no
+    initial_value: '0'
+
 # GPIO pin definitions for the Bevrlink 4-channel relay board
 switch:
   # GPIO levels below assume K1/K3/K4 active-high and K2 active-low.
@@ -362,7 +384,7 @@ switch:
     icon: "mdi:power"
     restore_mode: DISABLED
     lambda: |-
-      if (id(relay_profile_index) == ${momentary_profile}) {
+      if (id(relay_profile_index) == ${momentary_profile} || id(relay_profile_index) == ${pushbutton_profile}) {
         if (id(is_starting)) return true;
         if (!${output_feedback_fresh}) return {};
         return id(generator_running).state;
@@ -438,6 +460,7 @@ select:
       - "Maintained two-wire"
       - "Momentary start and stop"
       - "Key switch (ignition + crank)"
+      - "Single push-button (start/stop)"
     update_interval: never
     optimistic: false
     set_action:
@@ -520,6 +543,50 @@ number:
                 id(keyswitch_preheat_time).publish_state(id(keyswitch_preheat_ms) / 1000.0f);
           else:
             - logger.log: "Preheat time change rejected - generator must be confirmed idle"
+
+  # --- Single push-button (start/stop) profile: K1 press lengths ---
+  - platform: template
+    name: "Push-Button Press Time"
+    id: pushbutton_press_time
+    icon: "mdi:gesture-tap-button"
+    min_value: 0.2
+    max_value: 5
+    step: 0.1
+    unit_of_measurement: "s"
+    mode: box
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle} && std::isfinite(x) && x >= 0.2f && x <= 5.0f;'
+          then:
+            - lambda: |-
+                id(pushbutton_press_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
+                id(pushbutton_press_time).publish_state(id(pushbutton_press_ms) / 1000.0f);
+          else:
+            - logger.log: "Push-button press time change rejected - generator must be confirmed idle"
+
+  # Some generators need a long press to stop.
+  - platform: template
+    name: "Push-Button Stop Press Time"
+    id: pushbutton_stop_press_time
+    icon: "mdi:gesture-tap-button"
+    min_value: 0.2
+    max_value: 5
+    step: 0.1
+    unit_of_measurement: "s"
+    mode: box
+    optimistic: false
+    set_action:
+      - if:
+          condition:
+            lambda: 'return ${relay_settings_idle} && std::isfinite(x) && x >= 0.2f && x <= 5.0f;'
+          then:
+            - lambda: |-
+                id(pushbutton_stop_press_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
+                id(pushbutton_stop_press_time).publish_state(id(pushbutton_stop_press_ms) / 1000.0f);
+          else:
+            - logger.log: "Push-button stop press time change rejected - generator must be confirmed idle"
 
   - platform: template
     name: "Start Retry Attempts"
@@ -1006,9 +1073,24 @@ script:
                                     - switch.turn_off: start_button
                               - switch.turn_off: eco_throttle
                             else:
-                              - switch.turn_on: start_button
-                              - delay: !lambda 'return std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u);'
-                              - switch.turn_off: start_button
+                              - if:
+                                  condition:
+                                    lambda: 'return id(relay_profile_index) == ${pushbutton_profile};'
+                                  then:
+                                    # Single toggle button: press only while feedback confirms stopped,
+                                    # because a press while running would stop the engine.
+                                    - lambda: 'id(pushbutton_stop_note) = 0;'
+                                    - if:
+                                        condition:
+                                          lambda: 'return ${confirmed_stopped};'
+                                        then:
+                                          - switch.turn_on: start_button
+                                          - delay: !lambda 'return std::clamp<uint32_t>(id(pushbutton_press_ms), 200u, 5000u);'
+                                          - switch.turn_off: start_button
+                                  else:
+                                    - switch.turn_on: start_button
+                                    - delay: !lambda 'return std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u);'
+                                    - switch.turn_off: start_button
 
             # Wait and check if we need to retry
             - wait_until:
@@ -1328,6 +1410,73 @@ script:
                         - switch.turn_on: kill_switch
                         - delay: !lambda 'return std::clamp<uint32_t>(id(relay_pulse_ms), 100u, 2000u);'
                         - switch.turn_off: kill_switch
+                  # Single push-button: one press toggles, so press only when feedback is fresh and
+                  # confirms running. Stale or unknown feedback never gets a press.
+                  - if:
+                      condition:
+                        lambda: 'return id(relay_profile_index) == ${pushbutton_profile};'
+                      then:
+                        - lambda: 'id(pushbutton_stop_note) = 0;'
+                        # Stop requested during a start: the start press may already have taken effect, so
+                        # give a still-booting engine up to 15 s to show running before deciding nothing needs a press.
+                        - if:
+                            condition:
+                              lambda: 'return id(send_stop_pulse) && ${confirmed_stopped};'
+                            then:
+                              - wait_until:
+                                  condition:
+                                    lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                                  timeout: 15s
+                        - if:
+                            condition:
+                              lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                            then:
+                              - logger.log: "Push-button stop - pressing K1"
+                              - switch.turn_on: start_button
+                              - delay: !lambda 'return std::clamp<uint32_t>(id(pushbutton_stop_press_ms), 200u, 5000u);'
+                              - switch.turn_off: start_button
+                              - lambda: 'id(stop_outputs_released_ms) = millis();'
+                              - wait_until:
+                                  condition:
+                                    lambda: |-
+                                      return ${confirmed_stopped} &&
+                                             static_cast<int32_t>(id(output_voltage_sample_ms) - id(stop_outputs_released_ms)) > 0;
+                                  timeout: 15s
+                              - if:
+                                  condition:
+                                    lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                                  then:
+                                    - logger.log: "Push-button stop - still running after 15 s, pressing K1 once more"
+                                    - switch.turn_on: start_button
+                                    - delay: !lambda 'return std::clamp<uint32_t>(id(pushbutton_stop_press_ms), 200u, 5000u);'
+                                    - switch.turn_off: start_button
+                                    - lambda: 'id(stop_outputs_released_ms) = millis();'
+                                    - wait_until:
+                                        condition:
+                                          lambda: |-
+                                            return ${confirmed_stopped} &&
+                                                   static_cast<int32_t>(id(output_voltage_sample_ms) - id(stop_outputs_released_ms)) > 0;
+                                        timeout: 15s
+                                    - if:
+                                        condition:
+                                          lambda: 'return ${output_feedback_fresh} && id(generator_running).state;'
+                                        then:
+                                          - lambda: 'id(pushbutton_stop_note) = 1;'
+                                          - logger.log: "Push-button stop FAILED - generator still running after two presses"
+                                  else:
+                                    - if:
+                                        condition:
+                                          lambda: 'return !${confirmed_stopped};'
+                                        then:
+                                          - lambda: 'id(pushbutton_stop_note) = 2;'
+                                          - logger.log: "Push-button stop pressed but feedback was lost - stop not confirmed, no second press"
+                            else:
+                              - if:
+                                  condition:
+                                    lambda: 'return !${confirmed_stopped};'
+                                  then:
+                                    - lambda: 'id(pushbutton_stop_note) = 2;'
+                                    - logger.log: "Push-button stop NOT sent - run feedback stale or unknown, a press could start instead of stop"
       # Keep settings and starts locked until fresh post-command stop feedback.
       - lambda: 'id(stop_outputs_released_ms) = millis();'
       - wait_until:
@@ -1405,8 +1554,14 @@ text_sensor:
       } else if (id(shutdown_generator).is_running()) {
         return {"Stopping"};
       } else if (!${output_feedback_fresh}) {
+        if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 2) {
+          return {"Push-Button Stop Not Confirmed - Feedback Unavailable"};
+        }
         return {"Output Feedback Unavailable"};
       } else if (id(generator_running).state) {
+        if (id(relay_profile_index) == ${pushbutton_profile} && id(pushbutton_stop_note) == 1) {
+          return {"Running - Push-Button Stop Failed"};
+        }
         return {"Running"};
       } else if (id(power_switch).state) {
         return {"Power ON - Not Running"};

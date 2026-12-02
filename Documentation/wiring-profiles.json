@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "issues": "https://github.com/bb12489/esphome-gen-control/issues/new",
   "beforeConnecting": [
     "Isolate generator power and disable automatic starts. Confirm the exact controller revision, terminal markings, contact ratings and de-energized continuity with the board disconnected. COM is common; NO is open and NC closed when the coil is de-energized. Colors alone cannot identify a terminal.",
@@ -134,6 +134,36 @@
           "a": "OEM stop input · side A",
           "b": "OEM stop input · side B",
           "note": "K2 pulses the stop input. Verify active-low K2 drive and de-energized COM/NO continuity on your board."
+        }
+      ]
+    },
+    {
+      "name": "Single push-button start/stop",
+      "status": "Firmware preset · generic interface",
+      "context": "For a generator with one push-button ENGINE START/STOP that toggles the engine and starts with an automatic choke. The controller presses the button like a person would, so leave the generator's main switch ON. One press starts only when the engine is stopped, and stops only when it is running, so the firmware presses only when run feedback is fresh and confirms the state. Check how long the generator needs to be held to stop.",
+      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/dashboard-setup-guide.md",
+      "steps": [
+        {
+          "relay": "K1",
+          "contact": "NO",
+          "a": "Push button · side A",
+          "b": "Push button · side B",
+          "note": "K1 closes in parallel with the existing push button for Push-Button Press Time to start and Push-Button Stop Press Time to stop. Identify both sides of the button with a meter and confirm the contact is low-voltage and isolated from the relay. Keep the other relays disconnected."
+        }
+      ]
+    },
+    {
+      "name": "Predator 10,000 / 11,500 / 13,000 / 14,500",
+      "status": "Vendor description only · unverified · pre-order · hardware-untested",
+      "context": "Based only on the public description of Generator Upgrade Supply's kit for these models (pre-order, shipping February 2027): the generator has a single push-button ENGINE START/STOP with a built-in auto choke, and the kit plugs in behind that button and presses it with the generator's main switch left ON. No wiring diagram, terminal numbers or harness colors have been checked. Do not connect anything until you have identified the button contacts on your own unit.",
+      "source": "https://github.com/bb12489/esphome-gen-control/blob/HEAD/Documentation/dashboard-setup-guide.md",
+      "steps": [
+        {
+          "relay": "K1",
+          "contact": "NO",
+          "a": "ENGINE START/STOP button · side A",
+          "b": "ENGINE START/STOP button · side B",
+          "note": "Unverified. Use the Single push-button profile and leave the main switch ON. The contact pair, its voltage and the required stop hold time are not confirmed. Add isolated run-only DC feedback for channel 1. If the kit's plug fits your unit, the pair behind the button is the one to find."
         }
       ]
     },
