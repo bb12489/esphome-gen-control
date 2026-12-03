@@ -1,14 +1,18 @@
 # Builds the prebuilt firmware (esphome/release.yaml) for every board in esphome/boards/, attaches it to
 # the GitHub release, and publishes the browser installer, OTA manifests and wiring guide to GitHub Pages.
 #
-# Runs when a release is published (tag like v1.2.0), or by hand (Actions > Release firmware > Run
-# workflow) to refresh the Pages site with a "dev" build.
+# Runs when a release is published (tag like 0.1.2), or by hand (Actions > Release firmware > Run
+# workflow) to rebuild and republish an existing release tag.
 name: Release firmware
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to rebuild and republish (for example 0.1.0)"
+        required: true
 
 permissions:
   contents: read
@@ -26,18 +30,22 @@ jobs:
     outputs:
       boards: ${{ steps.list.outputs.boards }}
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          test -n "$TAG" || { echo "No release tag"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.version.outputs.tag }}
       - id: list
         run: |
           boards=$(ls esphome/boards/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | jq -R . | jq -cs .)
           echo "boards=$boards" >> "$GITHUB_OUTPUT"
-      - id: version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="${TAG#v}"
-          echo "version=${version:-dev}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: boards
@@ -47,7 +55,9 @@ jobs:
       matrix:
         board: ${{ fromJSON(needs.boards.outputs.boards) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.boards.outputs.tag }}
 
       - name: Build firmware
         id: build
@@ -65,7 +75,7 @@ jobs:
           BOARD: ${{ matrix.board }}
           VERSION: ${{ needs.boards.outputs.version }}
           OUT_NAME: ${{ steps.build.outputs.name }}
-          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/${{ needs.boards.outputs.tag }}
         run: |
           set -euo pipefail
           # build-action writes its files to a folder named after the device ($OUT_NAME); search the
@@ -82,7 +92,7 @@ jobs:
           cp "$ota" "$dest/firmware.ota.bin"
           python3 scripts/release_manifest.py "$manifest" "$dest" "$BOARD" "$VERSION" "${RELEASE_URL:-}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ matrix.board }}
           path: site/firmware/${{ matrix.board }}
@@ -99,9 +109,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.boards.outputs.tag }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: firmware-*
           path: site/firmware
@@ -120,10 +132,9 @@ jobs:
             > site/firmware/boards.json
 
       - name: Attach firmware to the release
-        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.boards.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p assets
@@ -132,11 +143,11 @@ jobs:
             cp "$dir/firmware.factory.bin" "assets/esp-gen-control-$board.factory.bin"
             cp "$dir/firmware.ota.bin" "assets/esp-gen-control-$board.ota.bin"
           done
-          gh release upload "$TAG" assets/* --clobber
+          gh release upload "$TAG" assets/* --clobber --repo "${{ github.repository }}"
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
