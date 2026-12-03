@@ -36,8 +36,10 @@ substitutions:
   # Run feedback is fresh while a valid sample arrived in the last 5 s (local sensor: 1 s polling;
   # remote sources are refreshed every second by the 1 s interval).
   output_feedback_fresh: "(id(output_voltage_valid) && millis() - id(output_voltage_sample_ms) <= 5000u)"
+  # Relay settings may change while the generator is stopped and idle. Fresh run feedback is not required
+  # (a controller can be set up before its run detection is wired), but a generator last seen running blocks it.
   relay_settings_idle: >-
-    (${confirmed_stopped} && !id(is_starting) &&
+    (!(id(generator_running).has_state() && id(generator_running).state) && !id(is_starting) &&
      !id(shutdown_generator).is_running() && !id(start_button).state &&
      !id(kill_switch).state && !id(power_switch).state && !id(eco_throttle).state &&
      id(external_start_request).has_state() && !id(external_start_request).state &&
@@ -872,7 +874,7 @@ select:
           const auto index = id(generator_model).index_of(x);
           if (!index.has_value()) return;
           if (!(${relay_settings_idle})) {
-            ESP_LOGW("relay", "Generator model change rejected - generator must be confirmed idle");
+            ESP_LOGW("relay", "Generator model change rejected - generator must be stopped with every relay off");
           } else if (*index < ${model_other} && PROFILES[*index] == ${pushbutton_profile} && ${remote_feedback}) {
             ESP_LOGW("relay", "%s uses the single push-button profile, which needs the local run sensor", x.c_str());
           } else if (*index != id(generator_model_index)) {
@@ -925,7 +927,7 @@ select:
                   }
                 }
           else:
-            - logger.log: "Relay profile change rejected - generator must be confirmed idle"
+            - logger.log: "Relay profile change rejected - generator must be stopped with every relay off"
 
   # Where "generator running" comes from. Remote sources confirm more slowly, so starts and stops wait up to
   # Run Confirmation Timeout, and the single push-button profile is refused with them.
@@ -1069,7 +1071,7 @@ number:
                 id(relay_pulse_ms) = static_cast<uint32_t>(std::lround(x));
                 id(relay_pulse_duration).publish_state(id(relay_pulse_ms));
           else:
-            - logger.log: "Relay pulse duration change rejected - generator must be confirmed idle"
+            - logger.log: "Relay pulse duration change rejected - generator must be stopped with every relay off"
 
   # Key switch profile: K1 releases as soon as running is confirmed, or at this limit.
   - platform: template
@@ -1092,7 +1094,7 @@ number:
                 id(keyswitch_crank_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
                 id(keyswitch_crank_time).publish_state(id(keyswitch_crank_ms) / 1000.0f);
           else:
-            - logger.log: "Crank time change rejected - generator must be confirmed idle"
+            - logger.log: "Crank time change rejected - generator must be stopped with every relay off"
 
   # Key switch profile: K4 preheat before cranking (diesel glow plugs). 0 disables K4.
   - platform: template
@@ -1115,7 +1117,7 @@ number:
                 id(keyswitch_preheat_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
                 id(keyswitch_preheat_time).publish_state(id(keyswitch_preheat_ms) / 1000.0f);
           else:
-            - logger.log: "Preheat time change rejected - generator must be confirmed idle"
+            - logger.log: "Preheat time change rejected - generator must be stopped with every relay off"
 
   # --- Single push-button (start/stop) profile: K1 press lengths ---
   - platform: template
@@ -1138,7 +1140,7 @@ number:
                 id(pushbutton_press_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
                 id(pushbutton_press_time).publish_state(id(pushbutton_press_ms) / 1000.0f);
           else:
-            - logger.log: "Push-button press time change rejected - generator must be confirmed idle"
+            - logger.log: "Push-button press time change rejected - generator must be stopped with every relay off"
 
   # Some generators need a long press to stop.
   - platform: template
@@ -1161,7 +1163,7 @@ number:
                 id(pushbutton_stop_press_ms) = static_cast<uint32_t>(std::lround(x * 1000.0f));
                 id(pushbutton_stop_press_time).publish_state(id(pushbutton_stop_press_ms) / 1000.0f);
           else:
-            - logger.log: "Push-button stop press time change rejected - generator must be confirmed idle"
+            - logger.log: "Push-button stop press time change rejected - generator must be stopped with every relay off"
 
   - platform: template
     name: "Start Retry Attempts"

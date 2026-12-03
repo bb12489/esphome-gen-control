@@ -2,6 +2,13 @@
 
 Notable changes to ESP Gen Control. Versions follow 0.1.0, 0.1.1, 0.1.2 and so on; each release is on the [releases page](https://github.com/bb12489/esphome-gen-control/releases), and the controller installs new ones from the dashboard.
 
+## 0.1.1 (2026-12-03)
+
+### Changed
+- **Relay setup:** the dashboard shows **Relay Profile** only while **Generator Model** is "Other (choose Relay Profile)", since a named model already sets the profile.
+- **Relay settings without run feedback:** Generator Model, Relay Profile and the relay timings no longer need fresh run feedback, so they can be set before run detection is wired. They are still refused while the generator is last known running, during a start or stop, with any relay on, or while the auto-start contact requests a run.
+- **Wiring guide:** all four relays are shown side by side in the board's relay order, each with its terminals, wire colors and note, instead of one relay per step. Relays a model does not use are marked "Not used".
+
 ## 0.1.0 (2026-12-02)
 
 First numbered release; the earlier alpha pre-releases were removed.

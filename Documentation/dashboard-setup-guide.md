@@ -26,7 +26,7 @@ The dashboard shows the starter battery, generator output, runtime, and controll
 
    > **Only the Predator 5000 has been tested and confirmed working.** The other models are mapped from OEM manuals and installation drawings but are untested on hardware, so verify every connection with a meter and the generator's manual before running it.
 
-   If your generator isn't listed, choose **Other (choose Relay Profile)** and select the **Relay Profile** that matches its control interface. Choosing a profile by hand that differs from the model's also switches the model to Other.
+   If your generator isn't listed, choose **Other (choose Relay Profile)** and select the **Relay Profile** that matches its control interface (the dashboard shows **Relay Profile** only while the model is Other). Choosing a profile by hand that differs from the model's also switches the model to Other.
 
    | Profile | Relay behavior |
    | --- | --- |
@@ -46,7 +46,7 @@ Because one press toggles the engine, a wrong press would stop a running generat
 - **Start:** K1 is pressed for **Push-Button Press Time** (default 1.0 s, 0.2-5 s) only while feedback is fresh and confirms stopped. It then waits up to 15 s for confirmed running. If the engine has not started, it retries after **Start Retry Delay** (up to **Start Retry Attempts** times), then sets the failed-start lockout. It never presses while feedback shows running.
 - **Stop:** K1 is pressed for **Push-Button Stop Press Time** (default 1.0 s, 0.2-5 s; some generators need a long press to stop) only while feedback is fresh and confirms running. If the generator is still running after 15 s, it presses once more. If it is still running after that, the log shows "Push-button stop FAILED" and Generator Status shows "Running - Push-Button Stop Failed".
 - **Stale or unknown feedback:** no press is sent, because one press cannot be known to stop rather than start. The log shows "Push-button stop NOT sent" and Generator Status shows "Push-Button Stop Not Confirmed - Feedback Unavailable". Restore the INA3221 reading, or stop the generator at its own button.
-- Both press times can be changed only while the generator is confirmed stopped, like the other relay settings.
+- Both press times can be changed only while the generator is stopped with every relay off, like the other relay settings.
 
 The [CerboGX input](external-control-guide.md) on GPIO15 receives an external request. The generator profile determines how the controller’s output relays act on that request.
 

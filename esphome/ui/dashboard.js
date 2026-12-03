@@ -122,6 +122,12 @@ const notices = new Map();
 let online = false;
 let watchdog;
 let relayBusy = false;
+// A named Generator Model sets the relay profile, so Relay Profile is only offered for "Other" (or firmware without models).
+let generatorModel = null;
+let relayProfileRow = null;
+function syncRelayProfileRow() {
+  if (relayProfileRow) relayProfileRow.hidden = generatorModel !== null && !/^other\b/i.test(generatorModel);
+}
 
 function element(tag, text = '') {
   const node = document.createElement(tag);
@@ -185,7 +191,16 @@ function createRelayRow(domain, name, path) {
   feedback.setAttribute('role', 'status');
   form.append(input, save);
   row.append(element('h3', name), active, form, feedback);
+  if (isModel) {
+    const hint = element('p', 'Sets the relay profile. Choose "Other" to pick a relay profile yourself.');
+    hint.className = 'hint';
+    row.insertBefore(hint, form);
+  }
   byId('relay').append(row);
+  if (/^relay profile$/i.test(name)) {
+    relayProfileRow = row;
+    syncRelayProfileRow();
+  }
 
   let choices = [];
   let hasMetadata = false;
@@ -231,6 +246,10 @@ function createRelayRow(domain, name, path) {
     if (input.value === String(confirmed ?? '') || next === null) input.value = String(next ?? '');
     confirmed = next;
     if (isModel && confirmed !== null) followGeneratorModel(confirmed);
+    if (isModel) {
+      generatorModel = confirmed;
+      syncRelayProfileRow();
+    }
     const display = confirmed === null ? 'Unknown' : String(isProfile ? confirmed : latest.state ?? confirmed);
     if (output.textContent !== display) output.textContent = display;
     refresh();
@@ -263,7 +282,7 @@ function createRelayRow(domain, name, path) {
       });
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          notice.textContent = 'The controller rejected this change.';
+          notice.textContent = 'The controller rejected this change. Relay settings change only while the generator is stopped with every relay off.';
           return;
         }
         throw new Error('Write unconfirmed');
@@ -279,7 +298,7 @@ function createRelayRow(domain, name, path) {
       }
       notice.textContent = confirmed === requested ? 'Change confirmed by the controller.'
         : confirmed === null ? 'The controller did not report an active value.'
-        : 'The controller did not apply this change.';
+        : 'The controller did not apply this change. Relay settings change only while the generator is stopped with every relay off.';
     } catch {
       notice.textContent = 'Change unconfirmed. The displayed value was last reported by the controller.';
     } finally {
@@ -818,7 +837,7 @@ function checkWiring(data) {
   }
 }
 
-const wiring = {data: null, origin: '', syncedAt: 0, syncing: false, model: 0, step: 0, built: false, error: '',
+const wiring = {data: null, origin: '', syncedAt: 0, syncing: false, model: 0, built: false, error: '',
   preferred: '', touched: false, board: 0, preferredBoard: '', boardTouched: false};
 
 // The guide uses the relay labels of the controller's board until the user picks another one.
@@ -871,8 +890,7 @@ async function syncWiring() {
     Object.assign(wiring, {data, origin: 'github', syncedAt: Date.now()});
     try { localStorage.setItem(WIRING_CACHE, JSON.stringify({at: wiring.syncedAt, data})); } catch {}
     const keep = data.models.findIndex(model => model.name === name);
-    if (keep !== wiring.model) Object.assign(wiring, {model: Math.max(0, keep), step: 0});
-    wiring.step = Math.min(wiring.step, Math.max(0, data.models[wiring.model].steps.length - 1));
+    if (keep !== wiring.model) wiring.model = Math.max(0, keep);
     renderWiring();
   } catch (error) {
     const message = String(error?.message || '');
@@ -927,7 +945,7 @@ function buildWiringView() {
       <div class="guide-head">
         <div>
           <h2 id="wiring-heading" class="section-title">Wiring guide</h2>
-          <p class="guide-lede">Wire your relay board to a supported generator, one relay at a time.</p>
+          <p class="guide-lede">Wire your relay board to a supported generator. Relays are shown in board order.</p>
         </div>
         <div class="sync">
           <p id="sync-status" role="status"></p>
@@ -951,13 +969,8 @@ function buildWiringView() {
       <h2 id="guide-title" class="guide-title"></h2>
       <p id="guide-context" class="guide-context"></p>
       <p class="guide-links" id="guide-links"></p>
-      <div id="guide-map"></div>
-      <div id="guide-step" aria-live="polite"></div>
-      <nav class="step-nav" aria-label="Relay steps">
-        <span id="guide-position"></span>
-        <button type="button" id="guide-prev">Previous</button>
-        <button type="button" id="guide-next">Next relay</button>
-      </nav>
+      <ol id="guide-relays" class="relay-board" aria-label="Relay wiring"></ol>
+      <p id="guide-extra" class="hint"></p>
       <div id="guide-harness"></div>
     </section>
     <div class="disclosures guide-more">
@@ -979,7 +992,6 @@ function buildWiringView() {
     </div>`;
   byId('guide-model').onchange = event => {
     wiring.model = event.target.selectedIndex;
-    wiring.step = 0;
     wiring.touched = true;
     renderWiring();
   };
@@ -988,8 +1000,6 @@ function buildWiringView() {
     wiring.boardTouched = true;
     renderWiring();
   };
-  byId('guide-prev').onclick = () => { wiring.step--; renderWiring(); };
-  byId('guide-next').onclick = () => { wiring.step++; renderWiring(); };
   byId('sync-now').onclick = syncWiring;
   const form = byId('proposal');
   form.oninput = () => byId('draft').replaceChildren();
@@ -1033,7 +1043,7 @@ function renderWiring() {
   if (!data) return;
   const names = data.models.map(model => model.name);
   const preferred = wiring.touched ? -1 : names.indexOf(wiring.preferred);
-  if (preferred >= 0 && preferred !== wiring.model) Object.assign(wiring, {model: preferred, step: 0});
+  if (preferred >= 0) wiring.model = preferred;
   if ([...select.options].map(option => option.text).join('\n') !== names.join('\n')) {
     select.replaceChildren(...names.map(name => new Option(name)));
   }
@@ -1055,15 +1065,13 @@ function renderWiring() {
   const boardInfo = [board.status, board.context].filter(Boolean).join(' · ');
   const renamed = RELAY_ROLES.filter(role => relayFor(role) && relayFor(role).label !== role);
   const roleNote = renamed.length
-    ? ' Steps and notes use the firmware relay names: ' + renamed.map(role => role + ' = ' + relayName(role)).join(', ') + '.'
+    ? ' Notes use the firmware relay names: ' + renamed.map(role => role + ' = ' + relayName(role)).join(', ') + '.'
     : '';
   const boardLine = byId('guide-board-info');
   boardLine.replaceChildren(boardInfo + roleNote);
   if (board.firmware) boardLine.append(' Firmware: ', element('code', 'esphome/' + board.firmware), '.');
   if (board.source) boardLine.append(' ', outboundLink('Board documentation ↗', board.source));
   const steps = model.steps;
-  wiring.step = Math.min(Math.max(wiring.step, 0), Math.max(steps.length - 1, 0));
-  const step = steps[wiring.step];
 
   byId('guide-status').textContent = model.status;
   byId('guide-status').dataset.tone = /untested|unverified|candidate/i.test(model.status) ? 'warn' : 'ok';
@@ -1073,71 +1081,53 @@ function renderWiring() {
   if (model.oem) links.push(outboundLink('Compare OEM schematic ↗', model.oem));
   byId('guide-links').replaceChildren(...links.flatMap((anchor, index) => index ? [' · ', anchor] : [anchor]));
 
-  // Relay overview: which generator terminals each board relay connects.
-  const map = byId('guide-map');
-  map.replaceChildren();
-  if (steps.length > 1) {
-    map.append(element('h3', 'Relay overview'));
-    const list = element('ol');
-    list.className = 'relay-map';
-    steps.forEach((item, index) => {
-      const button = element('button');
-      button.type = 'button';
-      const relayTag = element('b', relayName(item.relay));
-      button.append(relayTag, element('span', item.a + ' ↔ ' + item.b));
-      if (index === wiring.step) button.setAttribute('aria-current', 'step');
-      button.onclick = () => { wiring.step = index; renderWiring(); };
-      const li = element('li');
-      li.append(button);
-      list.append(li);
-    });
-    map.append(list);
-    const unused = board.relays.filter(relay => !steps.some(item => item.relay === relay.role)).map(relay => relay.label);
-    if (unused.length) map.append(element('p', 'Leave these relays unwired: ' + unused.join(', ') + '.'));
-  }
-
-  const view = byId('guide-step');
-  view.replaceChildren();
-  if (step) {
-    const card = element('div');
+  // All firmware relays side by side in the board's own order, as they sit on the controller.
+  const boardRelays = board.relays.filter(relay => relay.role);
+  for (const role of RELAY_ROLES) if (!relayFor(role)) boardRelays.push({label: role, gpio: '', role, missing: true});
+  const cards = boardRelays.map(relay => {
+    const step = steps.find(item => item.relay === relay.role);
+    const card = element('li');
     card.className = 'relay-step';
+    if (!step) card.dataset.unused = 'true';
     const head = element('div');
     head.className = 'relay-head';
-    const relay = relayFor(step.relay);
-    const chip = element('span', relayName(step.relay));
+    const chip = element('span', relay.label);
     chip.className = 'relay-chip';
     const title = element('div');
-    const label = relay
-      ? 'Relay ' + relay.label + (relay.gpio ? ' · ' + relay.gpio : '') + (relay.label !== step.relay ? ' · firmware ' + step.relay : '')
-      : 'Relay ' + step.relay + ' · not available on this board';
-    title.append(element('strong', label));
+    title.append(element('strong', step ? 'COM ↔ ' + step.contact : 'Not used'));
+    const detail = relay.missing ? 'Not available on this board'
+      : [relay.gpio, relay.label !== relay.role ? 'firmware ' + relay.role : ''].filter(Boolean).join(' · ');
+    if (detail) title.append(element('small', detail));
     head.append(chip, title);
     card.append(head);
+    if (!step) {
+      card.append(element('p', 'Leave this relay unwired.'));
+      return card;
+    }
     for (const [index, terminal, target] of [[0, 'COM', step.a], [1, step.contact, step.b]]) {
       const row = element('div');
       row.className = 'wire-row';
       const pin = element('span', terminal);
       pin.className = 'pin';
       const color = step.colors[index];
+      const end = element('span', target);
+      end.className = 'terminal';
       const wire = element('div');
       wire.className = 'wire';
       const line = wireSwatch(color || '');
       line.className = 'wire-line';
       wire.append(line, element('span', color || 'Color unspecified'));
-      const end = element('span', target);
-      end.className = 'terminal';
-      row.append(pin, wire, end);
+      row.append(pin, end, wire);
       card.append(row);
     }
     card.append(element('p', step.note));
-    view.append(card);
-  } else {
-    view.append(element('p', 'Review the linked drawing. This model has no qualified wiring procedure for the current presets.'));
-  }
-  byId('guide-position').textContent = step ? 'Relay ' + (wiring.step + 1) + ' of ' + steps.length : '';
-  byId('guide-prev').disabled = wiring.step === 0;
-  byId('guide-next').disabled = wiring.step + 1 >= steps.length;
-  byId('guide-prev').parentElement.hidden = steps.length < 2;
+    return card;
+  });
+  byId('guide-relays').replaceChildren(...cards);
+  const extra = board.relays.filter(relay => !relay.role).map(relay => relay.label);
+  byId('guide-extra').textContent = !steps.length
+    ? 'Review the linked drawing. This model has no qualified wiring procedure for the current presets.'
+    : extra.length ? 'The firmware does not use ' + extra.join(', ') + '; leave ' + (extra.length > 1 ? 'them' : 'it') + ' unwired.' : '';
 
   const harness = byId('guide-harness');
   harness.replaceChildren();

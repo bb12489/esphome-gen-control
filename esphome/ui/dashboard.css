@@ -395,6 +395,7 @@ dt, dd, h3, #status, .notice, .active-value { overflow-wrap: anywhere; }
 .relay-setting h3 { font-size: .95rem; font-weight: 680; }
 .active-value { margin-top: .3rem; color: var(--muted); font-size: .85rem; }
 .active-value span { color: var(--brand-text); font-weight: 700; }
+.relay-setting .hint { margin-top: .3rem; color: var(--muted); font-size: .8rem; }
 #operation:not(:empty) + .empty, #readings:not(:empty) + .empty, #relay:not(:empty) + .empty { display: none; }
 .empty { margin-top: .6rem; color: var(--muted); font-size: .9rem; }
 
@@ -563,26 +564,24 @@ a { color: var(--brand-text); }
 .guide-title { margin-top: .6rem; font-size: clamp(1.4rem, 3.6vw, 2rem); font-weight: 760; letter-spacing: -.03em; }
 .guide-context { margin-top: .5rem; color: var(--muted); max-width: 60rem; }
 .guide-links { margin-top: .6rem; font-size: .9rem; }
-#guide-map:not(:empty) { margin-top: 1.25rem; }
-#guide-map h3, #guide-harness h3 { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-#guide-map > p { margin-top: .6rem; font-size: .88rem; color: var(--muted); }
-.relay-map { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 0; padding: 0; list-style: none; }
-.relay-map button { min-height: 40px; padding: .35rem .75rem .35rem .4rem; font-size: .85rem; font-weight: 600; }
-.relay-map button b {
+#guide-harness h3 { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.relay-board {
   display: grid;
-  place-items: center;
-  min-width: 2rem;
-  height: 1.8rem;
-  border-radius: .5rem;
-  font-size: .8rem;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
 }
-.relay-map button[aria-current="step"] { border-color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 10%, var(--surface)); }
-.relay-map button[aria-current="step"] b { color: var(--on-brand); background: linear-gradient(135deg, var(--brand-1), var(--brand-2)); border-color: transparent; }
+@media (max-width: 64rem) { .relay-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 34rem) { .relay-board { grid-template-columns: minmax(0, 1fr); } }
+#guide-extra { margin-top: .6rem; color: var(--muted); font-size: .88rem; }
+#guide-extra:empty { display: none; }
 .relay-step {
-  margin-top: 1.25rem;
-  padding: clamp(1rem, 3vw, 1.4rem);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1rem;
   border-radius: 1rem;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -591,8 +590,10 @@ a { color: var(--brand-text); }
 .relay-chip {
   display: grid;
   place-items: center;
-  width: 3rem;
+  flex: none;
+  min-width: 3rem;
   height: 3rem;
+  padding: 0 .55rem;
   border-radius: .9rem;
   font-weight: 800;
   color: var(--on-brand);
@@ -600,11 +601,14 @@ a { color: var(--brand-text); }
 }
 .relay-head strong { display: block; font-size: 1.05rem; }
 .relay-head small { display: block; margin-top: .1rem; color: var(--muted); font-size: .84rem; }
+.relay-step[data-unused] { background: transparent; border-style: dashed; }
+.relay-step[data-unused] .relay-chip { color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+.relay-step[data-unused] > p { color: var(--muted); }
 .wire-row {
   display: grid;
-  grid-template-columns: 3.4rem minmax(5rem, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: 3rem minmax(0, 1fr);
   align-items: center;
-  gap: .75rem;
+  gap: .4rem .6rem;
   padding: .7rem 0;
   border-top: 1px dashed var(--line-strong);
 }
@@ -618,7 +622,7 @@ a { color: var(--brand-text); }
   background: var(--surface);
   border: 1px solid var(--line-strong);
 }
-.wire { min-width: 0; font-size: .78rem; color: var(--muted); text-align: center; }
+.wire { grid-column: 2; min-width: 0; font-size: .78rem; color: var(--muted); }
 .wire-line {
   display: block;
   height: .7rem;
@@ -638,9 +642,7 @@ a { color: var(--brand-text); }
   border: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.relay-step > p { margin-top: .5rem; padding-top: .8rem; border-top: 1px solid var(--line); }
-.step-nav { display: flex; align-items: center; gap: .5rem; margin-top: .9rem; }
-.step-nav span { margin-right: auto; color: var(--muted); font-size: .88rem; }
+.relay-step > p { margin-top: .5rem; padding-top: .8rem; border-top: 1px solid var(--line); font-size: .9rem; }
 #guide-harness:not(:empty) { margin-top: 1.4rem; }
 .harness-list {
   display: grid;
@@ -715,9 +717,6 @@ textarea {
   .views a { flex: 1; text-align: center; }
   .sync { justify-content: flex-start; }
   #sync-status { text-align: left; }
-}
-@media (max-width: 30rem) {
-  .wire-row { grid-template-columns: 2.8rem minmax(3.5rem, .8fr) minmax(0, 1.5fr); gap: .5rem; }
 }
 @media (max-width: 30rem) {
   .brand p { display: none; }

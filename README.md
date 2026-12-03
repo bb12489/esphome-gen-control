@@ -36,7 +36,7 @@ Remote start, stop and automation for portable generators, running on a 4-channe
   > **The Predator 5000 is the only generator tested so far and confirmed working.** Every other model is mapped from OEM manuals and installation drawings but hasn't been run on real hardware. Check each connection with a meter and the generator's manual, and test carefully. If you get one working, please [open an issue](https://github.com/bb12489/esphome-gen-control/issues) so it can be marked as tested.
 
   Not listed? Choose **Other** and pick one of the five relay profiles that matches its controls.
-- **Interactive wiring guide.** It walks you through each relay connection with wire colors, based on OEM manuals and installation drawings. Wiring guides sync from this repo, so a new model's guide appears without a firmware update (select it as **Other** with its relay profile until the next firmware adds it to the list).
+- **Interactive wiring guide.** It shows all four relay connections side by side, in the board's own relay order, with wire colors, based on OEM manuals and installation drawings. Wiring guides sync from this repo, so a new model's guide appears without a firmware update (select it as **Other** with its relay profile until the next firmware adds it to the list).
 - **Local-first.** The dashboard is served by the controller itself, in light or dark mode, and fits on a phone. Home Assistant discovers every entity through ESPHome's native API, with encryption. Firmware updates install over WiFi.
 
 | | |
@@ -117,7 +117,7 @@ Your own build doesn't check the project's releases for updates; pull the repo a
   - **Cerbo over WiFi:** set the **Cerbo Broker**, **Cerbo Portal ID** and **Cerbo Relay**, restart, then turn on **Cerbo Link** instead (included in the prebuilt firmware; in your own build, enable the Cerbo package). See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
   - **Manual stop:** a manual stop always takes effect immediately.
 - **Automation.** Enable **Exercise Run**, the schedules or **Quiet Hours** in the dashboard; all are off by default. **Battery Charge Run** is pending until battery-voltage sensing hardware is settled. Use **Travel / storage mode** before moving or servicing the generator. Details are in the [dashboard guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).
-- **Generator model and relay profile.** Picking a model sets its relay profile, and the wiring guide opens on that model. Either can change only while the generator is confirmed stopped.
+- **Generator model and relay profile.** Picking a model sets its relay profile, and the wiring guide opens on that model. Either can change only while the generator is stopped with every relay off.
 
   ![Relay setup panel](Documentation/images/relay-setup-light.png)
 
