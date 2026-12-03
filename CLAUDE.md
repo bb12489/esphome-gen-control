@@ -6,20 +6,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ESPHome-based generator start/stop controller for portable generators (built around the Predator 5000), running on a 4-channel ESP32 relay board. Provides guarded start/stop sequences with five relay profiles, solar/inverter auto-start (GPIO15 contact or an optional Cerbo GX link over MQTT), battery charge run, schedules, quiet hours, travel mode, an activity log, hour meter and maintenance reminders, and an embedded web dashboard with a wiring guide.
 
-**Config**: logic in `esphome/generator-core.yaml` (a package); one board file per supported relay board (`esphome/bevrlink-c6-4ch.yaml`, `esphome/waveshare-s3-relay-6ch.yaml`) sets the chip and pins and includes it (optional package: `esphome/cerbo-link.yaml`). Compile a board file, never the core.
+**Config** (all in `esphome/`):
+- `generator-core.yaml`: all logic (a package; never compiled directly).
+- `boards/<id>.yaml`: chip and pins only (`board_id`, `board_name`, pin substitutions, `esp32:`).
+- `network-diy.yaml` (secrets.yaml WiFi, fallback AP password, API key, encrypted OTA) or `network-release.yaml` (no secrets: Improv serial, open "Generator Setup" AP limited by `provisioning: timeout: 15min` and disabled after the first WiFi connect, keyless API provisioned by Home Assistant, OTA using that runtime key, `update: http_request` from GitHub Pages behind the guarded "Install Firmware Update" button, `esphome: project:` version from `release_version`).
+- Entry files for your own build: `bevrlink-c6-4ch.yaml`, `waveshare-s3-relay-6ch.yaml` (board + core + network-diy, optional `cerbo-link.yaml`).
+- `release.yaml`: prebuilt firmware, `esphome -s board <id> -s release_version <v> compile esphome/release.yaml` (board + core + network-release + cerbo-link). Built for every file in `boards/` by `.github/workflows/release.yml`.
 
 ## Supported Hardware
 
-- **Reference board** (`bevrlink-c6-4ch.yaml`): Bevrlink 4-channel ESP32-C6 relay board (four SRD-12VDC-SL-C relays, 12 V input). K2 is energized by a LOW pin (`k2_inverted: "true"`). Tested with the Predator 5000.
-- **Waveshare ESP32-S3-Relay-6CH** (`waveshare-s3-relay-6ch.yaml`, untested): ESP32-S3-WROOM-1U, six HLS8L-DC5V relays (COM/NO/NC) behind PC817 optocouplers on an isolated 5 V supply, 7-36 V input, native USB-C. K1-K4 = CH1-CH4 = GPIO1, GPIO2, GPIO41, GPIO42, all active-high. CH5/CH6 (GPIO45/46, strapping pins) unused. Buzzer GPIO21, RGB GPIO38, RS485 GPIO17/18 left alone. I2C GPIO6/7 and contact GPIO15 on the Pico-style header.
+- **Olimex ESP32-C6-EVB** (`olimex-esp32-c6-evb.yaml`, recommended, untested): pins verified against the rev A KiCad netlist in github.com/OLIMEX/ESP32-C6-EVB. Relays REL1-4 = GPIO10/11/22/23 (LMUN2235 digital transistors, active-high, RAS-0515 5 V relays with COM/NO/NC). Opto inputs IN1-4 = GPIO1/2/3/15 (PC817, 3.9 k series, 47 k pull-ups to 3.3 V, LOW when 5-30 V DC is applied). I2C GPIO6/7 on UEXT (2.2 k pull-ups). LED GPIO8, BUT1 GPIO9, GPIO0 free on EXT. 8-50 V input. No supply-voltage ADC. Clones add a capacitor on BOOT and may need RESET after power-up (10 k BOOT-to-3.3 V fixes it).
+- **Waveshare ESP32-S3-Relay-6CH** (`waveshare-s3-relay-6ch.yaml`, recommended, untested): ESP32-S3-WROOM-1U, six HLS8L-DC5V relays (COM/NO/NC) behind PC817 optocouplers on an isolated 5 V supply, 7-36 V input, native USB-C. K1-K4 = CH1-CH4 = GPIO1, GPIO2, GPIO41, GPIO42, all active-high. CH5/CH6 (GPIO45/46, strapping pins) unused. No inputs and no supply-voltage ADC. Buzzer GPIO21, RGB GPIO38, RS485 GPIO17/18 left alone. I2C GPIO6/7 and contact GPIO15 on the Pico-style header.
+- **ESP32-C5-EVB** (`esp32-c5-evb.yaml`, untested): seller's manual (pin table + schematic). Relays R1-R4 = GPIO9/10/0/26 (the table's R numbers match the CON numbers; the schematic's RLY reference designators differ, so the relay order is flagged for checking). Opto inputs IN1-4 = GPIO1/2/3/15 (same circuit as the C6-EVB). I2C GPIO6/7 (GPIO7 strapping, `i2c_scl_strapping: "true"`), LED GPIO8, BOOT GPIO28, RS485 GPIO4/5. C5 strapping pins: 2, 7, 27, 28 (keep IN2 free of signals that can be on at power-up). 4.5-40 V input.
+- **Bevrlink** (`bevrlink-c6-4ch.yaml`, reference, tested with the Predator 5000, out of stock): same relay/I2C/contact pins as the C6-EVB, SRD-12VDC-SL-C relays. K2 was driven inverted before 0.1.0 (energized while idle); it is now active-high like every board.
 - **Other boards**: copy a board file and adjust it (see Board Files).
 - **Run detection hardware is a work in progress.** The firmware currently reads an INA3221 R010 (channel 1 generator DC output, channel 2 starter battery). A better way to sense the generator's AC or DC output is still being worked out, so the README does not document INA3221 wiring and marks battery voltage/health and the battery charge run as pending.
 
+### Runtime Settings
+
+Prebuilt firmware can't carry personal settings, so they are entities (restored across reboots, `entity_category: config`):
+- "Home Assistant Run Entity" (text, default `${ha_run_entity}`): validated as `domain.object_id`; subscribed once in `on_boot` with `api::global_api_server->subscribe_home_assistant_state()`, which feeds the internal template `ha_run_value` (number, NaN if not numeric) and `ha_run_flag` ("on"/"off", else invalidated). Applies after a restart (`ha_run_entity_active` holds the subscribed one).
+- "Time Zone" (select, `time_zone_index`): option 0 "Build default" restores the build-time zone captured at boot; the others come from a generated table of `time::ParsedTimezone` rules (`scripts/gen_timezones.py` writes the options and table between the `tz-options` / `tz-table` markers; run it with ESPHome's Python, `--check` verifies). Applied by script `apply_time_zone`; Home Assistant's zone replaces it while connected.
+- Cerbo (in `cerbo-link.yaml`): "Cerbo Broker", "Cerbo Portal ID" (texts), "Cerbo Relay", "Cerbo VE.Bus Instance" (numbers). An `on_boot` at priority -50 sets the broker and builds/subscribes the topics at runtime (`cerbo_*_topic` globals), so changes apply after a restart.
+- `on_boot` in the core is a list so packages can add their own boot steps.
+
 ### Board Files
 
-- A board file defines the substitutions `board_name`, `k1_pin`..`k4_pin`, `k1_inverted`..`k4_inverted` (true when a LOW pin energizes that relay, so switch ON always means coil energized), `i2c_sda`, `i2c_scl`, `contact_pin`, `contact_strapping` (true only after checking the pin's strapping role is harmless), plus `esp32:` and `packages: core: !include generator-core.yaml`. User settings (`timezone`, `ha_run_sensor`, `cerbo_*`) are overridden in the board file's substitutions, which win over the core's.
+- A board definition (`boards/<id>.yaml`) defines the substitutions `board_id` (same as the file name), `board_name`, `k1_pin`..`k4_pin`, `k1_inverted`..`k4_inverted` (true when a LOW pin energizes that relay, so switch ON always means coil energized), `i2c_sda`, `i2c_scl`, `contact_pin`, `contact_strapping` (true only after checking the pin's strapping role is harmless), plus `esp32:`. Build-time defaults (`timezone`, `friendly_name`, `ha_run_entity`, `cerbo_*`) are overridden in the entry file's substitutions, which win over the packages'.
 - The firmware publishes `board_name` as the diagnostic text sensor "Relay Board". `board_name` must match a `boards[].name` in `Documentation/wiring-profiles.json`, whose `relays` list maps each role (K1-K4) to the board's own relay label and GPIO; the wiring guide shows those labels and follows the controller's board.
-- Adding a board: new board file, a `boards` entry in the JSON (then `python3 scripts/embed_wiring_data.py`), README hardware table. Avoid strapping pins for relays (CH5/CH6 on the Waveshare are on GPIO45/46 and stay unused).
+- Adding a board: `boards/<id>.yaml`, an entry file `<id>.yaml`, a `boards` entry in the JSON with `"firmware": "<id>.yaml"` (then `python3 scripts/embed_wiring_data.py`), README hardware table. The release workflow picks up every file in `boards/` automatically; the installer lists boards from the JSON that have a build. Avoid strapping pins for relays (CH5/CH6 on the Waveshare are on GPIO45/46 and stay unused).
 
 ## Development Commands
 
@@ -52,7 +67,7 @@ esphome logs esphome/bevrlink-c6-4ch.yaml
 The generator uses a complex two-button-press start sequence requiring precise relay coordination:
 
 1. **Pre-start checks**: Startup delay complete, battery voltage adequate, not already running, no failed-start lockout
-2. **Power-on relays**: K2 (kill circuit, NC/inverted) turns ON to open NC contact, K3 (run circuit) turns ON
+2. **Power-on relays**: K2 (kill circuit) is energized to open its NC contact, K3 (run circuit) turns ON
 3. **First button press**: Brief K1 pulse powers the generator control panel
 4. **Second button press**: K1 held for a fixed 500ms (the generator controls starter duration internally)
 5. **Verification**: DC output voltage sensor (INA3221 Channel 1) detects >10V when generator actually running
@@ -78,14 +93,14 @@ The generator uses a complex two-button-press start sequence requiring precise r
 
 **Advantages**: Single I2C device, no address conflicts, 0.01Ω shunt resistors for higher current capacity and lower voltage drop
 
-### Relay Wiring (Bevrlink pins shown; other boards in their board file)
+### Relay Wiring (Predator 5000; pins are in each board file)
 
-- **K1** (GPIO10): Start button (momentary pulses)
-- **K2** (GPIO11, inverted): Kill circuit - NC contact, energize to allow run
-- **K3** (GPIO22): Run circuit - NO contact, energize to complete run path
-- **K4** (GPIO23): Eco throttle switch
+- **K1**: Start button (momentary pulses), COM/NO across the start push button (Red/White and Black)
+- **K2**: Kill circuit. The Gray kill wire is cut at the engine switch and runs through K2 COM/NC; the engine switch stays in OFF (its OFF contact grounds the kill circuit through Gray). De-energized (idle, controller unpowered or crashed): NC closed, engine killed. Energized only while running: NC open. No coil current while idle.
+- **K3**: Run circuit, COM/NO in parallel with the engine switch's RUN contacts (terminals 1 and 2, Red and Red/White)
+- **K4**: Eco throttle switch
 
-**Inverted logic on K2**: When relay OFF, NC contact connects (generator disabled). When relay ON, NC opens (generator can run).
+Every relay is active-high on every supported board (`kN_inverted: "false"`); switch ON always means the coil is energized. Turning the engine switch to RUN bypasses the controller for manual use.
 
 ### Relay Profiles
 
@@ -139,14 +154,15 @@ Five automatic sources can start the generator. All of them start **only** throu
 
 ### Run Detection Source
 
-"Generator running" (`generator_running`, plus freshness via `output_voltage_valid` / `output_voltage_sample_ms` and `${output_feedback_fresh}`) can come from four sources, chosen with the persisted **Run Detection Source** select (`run_source_index`, `run_source_*` substitutions; keep the option order):
+"Generator running" (`generator_running`, plus freshness via `output_voltage_valid` / `output_voltage_sample_ms` and `${output_feedback_fresh}`) can come from five sources, chosen with the persisted **Run Detection Source** select (`run_source_index`, `run_source_*` substitutions; keep the option order):
 
 | Index | Source | Fed by | Fresh while |
 |---|---|---|---|
 | 0 | Local sensor (default) | INA3221 channel 1 `on_value` (> 10 V); ignored when another source is selected | samples arrive (every 1 s) |
-| 1 | Home Assistant (numeric) | `homeassistant` sensor `ha_run_value` (`${ha_run_sensor}`) above **Remote Run Threshold** | `api::global_api_server->is_connected(true)` (a state-subscribed client) and the entity has a finite state |
-| 2 | Home Assistant (on/off) | `homeassistant` binary sensor `ha_run_flag` (`${ha_run_binary_sensor}`) | same |
-| 3 | Cerbo GX (MQTT) | `cerbo-link.yaml` writes `remote_cerbo_v` / `remote_cerbo_ms` from `N/<portalId>/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V` (a fresh `null` = 0 V); above Remote Run Threshold | `cerbo_link_up` (link on and MQTT connected) and data under 90 s old |
+| 1 | Home Assistant (numeric) | template sensor `ha_run_value` (fed by the "Home Assistant Run Entity" subscription) above **Remote Run Threshold** | `api::global_api_server->is_connected(true)` (a state-subscribed client) and the entity has a finite state |
+| 2 | Home Assistant (on/off) | template binary sensor `ha_run_flag` (same subscription, "on"/"off") | same |
+| 3 | Cerbo GX (MQTT) | `cerbo-link.yaml` writes `remote_cerbo_v` / `remote_cerbo_ms` from `N/<portalId>/vebus/<Cerbo VE.Bus Instance>/Ac/ActiveIn/L1/V` (a fresh `null` = 0 V); above Remote Run Threshold | `cerbo_link_up` (link on and MQTT connected) and data under 90 s old |
+| 4 | Board input (IN1) | the board's opto input: board files with inputs define the gpio binary sensor `board_run_input` (IN1, inverted, 200 ms debounce) and set `board_input_present` / `board_input_on` (core globals) from an `on_boot` at priority -50 and `on_state` | always (local input, not a remote source) |
 
 - Remote sources are evaluated first in the 1 s interval; invalid data clears `output_voltage_valid`, so feedback reads as unknown (no starts, no setting changes, a running generator is never stopped for it).
 - `${remote_feedback}` extends the start-confirmation wait and the post-stop wait to at least **Run Confirmation Timeout** (`${remote_confirm_ms}`, default 90 s). The key-switch crank still ends at Key Switch Crank Time.
@@ -288,7 +304,7 @@ After configuration changes:
 
 - **ESPHome Components Documentation**: https://esphome.io/components/ - Official ESPHome component reference for sensors, switches, scripts, and configuration best practices
 
-## Version History Notes
+## Releases
 
-- **v0.1.0-alpha.3**: Last stable release before device discovery experiments
-- Device discovery features (mDNS, NetBIOS, auto-detection) were tested in later commits but removed due to inconsistent cross-platform behavior
+- Versions are `0.1.0`, `0.1.1`, `0.1.2`, ... Publishing a GitHub release with that tag runs `.github/workflows/release.yml`: it builds `esphome/release.yaml` for every file in `esphome/boards/` (`release_version` = the tag), attaches `esp-gen-control-<board>.factory.bin` / `.ota.bin` to the release, and deploys the installer (`web/`), `firmware/<board>/manifest.json` + bins, `firmware/boards.json` and the wiring guide to GitHub Pages (https://bb12489.github.io/esphome-gen-control/). Prebuilt controllers check `firmware/<board_id>/manifest.json` every 6 h.
+- Move the CHANGELOG "Unreleased" notes under the new version before tagging.

@@ -58,8 +58,7 @@ def main() -> int:
     if args.check:
         if updated != source:
             print(
-                "Built-in wiring data is out of date. "
-                "Run scripts/embed_wiring_data.py.",
+                "Built-in wiring data is out of date. Run scripts/embed_wiring_data.py.",
                 file=sys.stderr,
             )
             return 1
@@ -67,10 +66,7 @@ def main() -> int:
         return 0
     SCRIPT.write_text(updated, encoding="utf-8")
     target = SCRIPT.relative_to(ROOT)
-    print(
-        f"Embedded {len(data['models'])} wiring profiles "
-        f"({len(compact)} bytes) into {target}."
-    )
+    print(f"Embedded {len(data['models'])} wiring profiles ({len(compact)} bytes) into {target}.")
     return 0
 
 

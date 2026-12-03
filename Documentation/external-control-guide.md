@@ -1,8 +1,7 @@
 # External Control Integration Guide
 ## Victron CerboGX & Energy Management Systems
 
-> **Applies to**: Both Bevrlink Board and Custom PCB platforms
-> GPIO15 external control interface is identical for both hardware options. To configure the relays that control the generator itself, see the [dashboard profile setup](dashboard-setup-guide.md#set-the-generator-profile).
+> **Applies to**: every supported relay board (see [Hardware Wiring](#hardware-wiring) for the contact input on each). To configure the relays that control the generator itself, see the [dashboard profile setup](dashboard-setup-guide.md#set-the-generator-profile).
 
 ---
 
@@ -74,85 +73,18 @@ The **Travel Mode** switch (dashboard: “Travel / storage mode — blocks all a
 
 ## Hardware Wiring
 
-### Required Components
+The auto-start contact is a dry contact on your inverter or energy management system (on a Cerbo GX: the relay set to "Generator start/stop"). Closed = run, open = stop. How it connects depends on your relay board:
 
-| Component | Quantity | Notes |
-|-----------|----------|-------|
-| Wire (22-24 AWG) | 2 wires | For relay connections |
-| None! | - | Uses existing Bevrlink board |
+| Board | Contact wiring | Notes |
+|---|---|---|
+| **Olimex ESP32-C6-EVB**, **ESP32-C5-EVB** | Battery + → contact COM; contact NO → **IN4+**; **IN4−** → battery − | IN4 is opto-isolated (5–30 V DC), so the contact switches 12 V into the input. Nothing else needed. |
+| **Waveshare ESP32-S3-Relay-6CH** | Contact COM → **GND**; contact NO → **GPIO15** (Pico header) | GPIO15 has the controller's internal pull-up. 3.3 V logic, not isolated: keep the wires short and never apply a voltage. |
+| **controller** | As wired on your board: IN4 if it has opto input terminals, otherwise GPIO15 to GND | Same pin layout as the C6-EVB. |
 
-**No additional hardware needed!** The Bevrlink ESP32 already has everything required.
+Leave the contact's NC terminal unconnected. The controller reads "closed" only after the contact has been steady for **Auto-Start Contact Steady Time** (default 10 s), with a 100 ms hardware debounce on top.
 
-### Wiring Diagram
+On boards with opto inputs, IN1 can also confirm that the generator runs: wire the generator's 12 V DC output to IN1 and choose **Board input (IN1)** as the Run Detection Source (see the [dashboard guide](dashboard-setup-guide.md#run-detection-source)).
 
-```
-┌─────────────────────────────────────────────────────────┐
-│               VICTRON CERBO GX                          │
-│                                                         │
-│  Generator Start/Stop Relay:                            │
-│    [NC] (not used)                                      │
-│    [COM] ──────────────────┐                           │
-│    [NO]  ──────────────┐   │                           │
-│                        │   │                           │
-└────────────────────────┼───┼───────────────────────────┘
-                         │   │
-                         │   │
-┌────────────────────────┼───┼───────────────────────────┐
-│                        │   │   BEVRLINK ESP32          │
-│                        │   │                           │
-│                        │   └──→ GND (Common)           │
-│                        │                               │
-│                        └──────→ GPIO15 (Start/Stop)    │
-│                                                        │
-└────────────────────────────────────────────────────────┘
-
-Operation:
-• Relay OFF (de-energized): COM disconnected from NO
-  → GPIO15 pulled HIGH by internal pull-up
-  → STOP / No Start Request
-
-• Relay ON (energized): COM connected to NO  
-  → GPIO15 pulled LOW (to GND)
-  → START Generator
-```
-
-### Connection Table
-
-| From CerboGX | To Bevrlink | Wire Color | Function |
-|--------------|-------------|------------|----------|
-| Relay COM | GND | Black | Ground reference |
-| Relay NO | GPIO15 | Yellow | Start/Stop signal |
-
-**That's it! Just 2 wires.**
-
-### Physical Wiring Steps
-
-1. **Identify CerboGX relay terminals:**
-   - Check CerboGX manual for "Generator Start/Stop" relay
-   - Locate the three terminals: NC, COM, NO
-   - You'll only use COM and NO
-
-2. **Wire from CerboGX to Bevrlink:**
-   ```
-   CerboGX Relay COM → Bevrlink GND
-   CerboGX Relay NO  → Bevrlink GPIO15
-   ```
-
-3. **Leave NC terminal unconnected**
-   - NC terminal is not used
-   - Only COM and NO are needed
-
-4. **Use proper wire gauge:**
-   - 22-24 AWG is sufficient
-   - These are signal wires, not power
-   - Keep wires under 10 feet for reliability
-
-5. **Secure connections:**
-   - Use screw terminals or crimp connectors
-   - Label wires clearly: "GEN COM" and "GEN NO"
-   - Route away from high-voltage AC lines
-
----
 
 ## Victron CerboGX Configuration
 
@@ -193,7 +125,7 @@ Operation:
    - CerboGX has manual test function
    - Go to Settings → Relay → Test
    - Should hear relay click
-   - Verify Bevrlink sees state change in logs
+   - Verify controller sees state change in logs
 
 ### Advanced Settings
 
@@ -279,52 +211,8 @@ The system uses **intelligent priority handling:**
 
 ## Wiring for Other Systems
 
-### Generic Energy Management System
+Any system with a dry "generator run" contact works the same way: Victron Cerbo GX / Venus GX, Schneider Conext, Outback, SMA Sunny Island, Magnum, EG4, Sol-Ark, or a PLC. Wire its contact as in [Hardware Wiring](#hardware-wiring). The controller uses one maintained contact (closed = run); a system that only pulses a start signal needs to be set to a maintained "run while needed" mode, or the run can be ended by **Auto-Shutdown** or a manual stop.
 
-Any system with dry contact relay outputs can control the generator:
-
-**Requirements:**
-- Two relay outputs (start & stop)
-- Dry contact (NO - Normally Open)
-- Relay rating: Any (we're using as signal only)
-
-**Compatible Systems:**
-- Victron CerboGX / Venus GX
-- Schneider Electric Conext
-- Outback Power systems
-- SMA Sunny Island
-- Magnum Energy systems
-- Custom Arduino/PLC controllers
-
-**Wiring same for all systems:**
-```
-System Relay 1 NO  → GPIO15 (Start)
-System Relay 1 COM → GND
-
-System Relay 2 NO  → GPIO33 (Stop)
-System Relay 2 COM → GND
-```
-
-### Using Only One Relay (Start Only)
-
-Some systems have only one generator relay:
-
-**Option A: Auto-stop based on runtime**
-- Wire CerboGX start relay to GPIO15
-- Leave GPIO33 disconnected
-- Configure auto-shutdown timer in ESPHome
-- Generator stops automatically after X hours
-
-**Option B: Manual stop**
-- Wire CerboGX start relay to GPIO15
-- Stop manually from the controller dashboard when needed
-
-**Option C: SOC-based stop (in CerboGX)**
-- Use momentary relay mode
-- CerboGX pulses relay for 2 seconds to start
-- System auto-stops when batteries charged (detected via voltage)
-
----
 
 ## Testing & Verification
 
@@ -332,27 +220,24 @@ Some systems have only one generator relay:
 
 **1. Verify Wiring:**
 - Check all connections secure
-- Confirm GPIO15 and GPIO33 wired correctly
+- Confirm the contact is wired to the right input for your board
 - Test for shorts with multimeter
 
 **2. Check ESPHome Logs:**
 ```
-Access http://[BEVRLINK-IP]/
+Access http://[CONTROLLER-IP]/
 View logs
-Should show: "External start signal: OFF"
-             "External stop signal: OFF"
+The dashboard's Live readings should show "Auto-Start Contact: Open".
 ```
 
 **3. Test Start Signal:**
-- Manually close start relay on CerboGX (or short GPIO15 to GND)
-- Watch ESPHome logs: "External start signal received"
-- Generator should start sequence
+- Manually close start relay on CerboGX (or bridge the contact input by hand)
+- "Auto-Start Contact" shows Closed; after the steady time the start sequence runs
 - Verify generator starts
 
 **4. Test Stop Signal:**
-- Manually close stop relay (or short GPIO33 to GND)
-- Watch logs: "External stop signal received"
-- Generator should stop
+- Open the contact again
+- After the steady time, Minimum Run and Cooldown, the generator stops
 
 **5. Test CerboGX Integration:**
 - Set low SOC threshold in CerboGX
@@ -371,9 +256,9 @@ Should show: "External start signal: OFF"
 **Problem: No signal detected**
 
 Solutions:
-- Check wiring to GPIO15/GPIO33
-- Verify GND connection
-- Test relay manually (short GPIO to GND)
+- Check the contact wiring for your board (IN4 with 12 V, or GPIO15 to GND)
+- Verify the ground / battery − connection
+- Test by bridging the contact input by hand
 - Check CerboGX relay actually activating
 
 **Problem: False triggers**
@@ -519,7 +404,7 @@ Solutions:
                            (GND) (Signal)
                              │     │
                     ┌────────┴─────┴───────────┐
-                    │   BEVRLINK ESP32         │
+                    │   CONTROLLER         │
                     │                          │
                     │  GND    ←── Black        │
                     │  GPIO15 ←── Yellow       │
@@ -541,11 +426,8 @@ Solutions:
 
 ## Quick Setup Checklist
 
-- [ ] Wire CerboGX start relay NO to GPIO15
-- [ ] Wire CerboGX start relay COM to GND
-- [ ] Wire CerboGX stop relay NO to GPIO33
-- [ ] Wire CerboGX stop relay COM to GND
-- [ ] Flash updated ESPHome firmware
+- [ ] Wire the Cerbo GX "Generator start/stop" relay COM/NO to the contact input for your board
+- [ ] Install the firmware (browser installer)
 - [ ] Configure CerboGX generator settings
 - [ ] Test manual relay activation
 - [ ] Verify generator starts from CerboGX
@@ -568,34 +450,28 @@ Instead of (or as well as) the GPIO15 dry contact, the controller can follow the
 
 ### Firmware side
 
-The Cerbo link is an optional package, left out by default because the MQTT client adds about 7% to the firmware size. To include it, uncomment the `cerbo_link` line under `packages:` in your board file (for example `esphome/bevrlink-c6-4ch.yaml`):
+The prebuilt firmware from the [installer](https://bb12489.github.io/esphome-gen-control/) includes the Cerbo link. In your own build it's an optional package, left out by default because the MQTT client adds about 7% to the firmware size; to include it, uncomment the `cerbo_link` line under `packages:` in your entry file (for example `esphome/bevrlink-c6-4ch.yaml`).
 
-```yaml
-packages:
-  core: !include generator-core.yaml
-  cerbo_link: !include cerbo-link.yaml
-```
+Then, under **Controller settings** in the dashboard (or in Home Assistant):
 
-The broker cannot change at runtime, so set these in the `substitutions:` block of your board file (the defaults live in `esphome/cerbo-link.yaml`) or on the command line:
+| Setting | Value |
+|---|---|
+| **Cerbo Broker** | The Cerbo GX IP address (give it a DHCP reservation) |
+| **Cerbo Portal ID** | The VRM Portal ID |
+| **Cerbo Relay** | `0` for Relay 1, `1` for Relay 2 |
+| **Cerbo VE.Bus Instance** | The inverter's VRM instance, for the Cerbo run-detection source (often `276`) |
 
-```yaml
-substitutions:
-  cerbo_broker: "192.168.1.50"     # Cerbo GX IP address (give it a DHCP reservation)
-  cerbo_port: "1883"
-  cerbo_portal_id: "c0619ab12345"  # VRM Portal ID
-  cerbo_relay: "0"                 # 0 or 1
-```
-
-Recompile and upload, then turn on the **Cerbo Link** switch (dashboard **Controller settings**, or Home Assistant). It defaults to **off** and is remembered across reboots. While it is off the MQTT client is disabled.
+Choose **Restart Controller** so it connects with the new settings, then turn on the **Cerbo Link** switch. The switch defaults to **off** and is remembered across reboots; while it's off the MQTT client is disabled. In your own build, the `cerbo_*` substitutions set the defaults.
 
 ### Topics and keepalive
 
 | Direction | Topic | Payload |
 |---|---|---|
 | Subscribe | `N/<portalId>/system/0/Relay/<n>/State` | `{"value": 1}` closed, `{"value": 0}` open |
-| Publish every 30 s | `R/<portalId>/keepalive` | empty |
+| Publish every 30 s | `R/<portalId>/keepalive` | `{"keepalive-options": ["suppress-republish"]}` |
+| Publish every 30 s | `R/<portalId>/system/0/Relay/<n>/State` and `R/<portalId>/vebus/<instance>/Ac/ActiveIn/L1/V` | empty (read requests) |
 
-Victron's `dbus-flashmq` stops publishing topics after 60 s without a keepalive, so the controller sends one every 30 s (and on every connect). An empty keepalive makes the Cerbo republish its topics, so the relay state arrives at least every 30 s; the controller treats data older than 90 s (three missed keepalives) as stale. Sources: [victronenergy/dbus-flashmq README](https://github.com/victronenergy/dbus-flashmq) (topic layout, `R/<portal ID>/keepalive`, "Keep-alive timeout is 60 seconds"). The `system/0/Relay/<n>/State` path and its 0/1 values come from the Venus OS D-Bus service list and were not checked against a live Cerbo; check **Cerbo Link Status** after setup.
+Victron's `dbus-flashmq` stops publishing topics after 60 s without a keepalive, so the controller sends one every 30 s (and on every connect). The keepalive asks the Cerbo not to republish every topic, and the two read requests make it send just the relay state and the AC input voltage, so both arrive at least every 30 s; the controller treats data older than 90 s (three missed keepalives) as stale. Sources: [victronenergy/dbus-flashmq README](https://github.com/victronenergy/dbus-flashmq) (topic layout, `R/<portal ID>/keepalive`, "Keep-alive timeout is 60 seconds"). The `system/0/Relay/<n>/State` path and its 0/1 values come from the Venus OS D-Bus service list and were not checked against a live Cerbo; check **Cerbo Link Status** after setup.
 
 ### Behaviour (fail-safe rules)
 

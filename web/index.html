@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install ESP Gen Control</title>
+<meta name="description" content="Install the ESP Gen Control generator controller firmware on a supported ESP32 relay board from your browser.">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5fb; --card: #ffffff; --text: #17161f; --muted: #5d5b6d; --line: #e3e1ee;
+    --accent: #6d3fe0; --accent-text: #ffffff; --warn-bg: #fff4dc; --warn-text: #7a4b00; --ok-bg: #e5f6ec; --ok-text: #17633a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0e15; --card: #191823; --text: #f1f0f7; --muted: #a7a4b8; --line: #2b2938;
+      --accent: #9b7bff; --accent-text: #120d24; --warn-bg: #3a2c0c; --warn-text: #f3cf7a; --ok-bg: #12301f; --ok-text: #86dfa9;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 56px; }
+  h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--muted); font-size: 1.05rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 20px; }
+  label { display: block; font-weight: 650; font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+  select { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .badge { display: inline-block; font-size: .8rem; font-weight: 650; padding: 2px 10px; border-radius: 99px; margin: 10px 0 4px; }
+  .badge[data-tone="ok"] { background: var(--ok-bg); color: var(--ok-text); }
+  .badge[data-tone="warn"] { background: var(--warn-bg); color: var(--warn-text); }
+  .install { margin-top: 16px; }
+  .install button, .button { font: inherit; font-weight: 650; border: 0; border-radius: 10px; padding: 11px 18px; background: var(--accent); color: var(--accent-text); cursor: pointer; text-decoration: none; display: inline-block; }
+  .note { color: var(--muted); font-size: .92rem; }
+  .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 10px; padding: 10px 14px; font-size: .92rem; }
+  ol { padding-left: 1.3rem; margin: 0; }
+  li { margin-bottom: 8px; }
+  a { color: var(--accent); }
+  code { font-size: .9em; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: .88rem; }
+</style>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+</head>
+<body>
+<main>
+  <h1>Install ESP Gen Control</h1>
+  <p class="lede">Remote start, stop and automation for portable generators on an ESP32 relay board. Flash it from this page over USB, then set it up from its own dashboard.</p>
+
+  <section class="card" aria-labelledby="pick-heading">
+    <h2 id="pick-heading">1. Choose your relay board</h2>
+    <label for="board">Relay board</label>
+    <select id="board" disabled><option>Loading boards…</option></select>
+    <span id="board-status" class="badge" hidden></span>
+    <p id="board-meta" class="note"></p>
+    <div class="install">
+      <esp-web-install-button id="installer">
+        <button slot="activate">Connect and install</button>
+        <span slot="unsupported" class="warn">Your browser can't flash over USB. Use Chrome or Edge on a computer.</span>
+        <span slot="not-allowed" class="warn">Flashing needs a secure (HTTPS) page.</span>
+      </esp-web-install-button>
+    </div>
+    <p class="note">Connect the board by USB first. Choose <strong>Erase</strong> on a first install. After flashing, the installer asks for your WiFi network.</p>
+  </section>
+
+  <section class="card" aria-labelledby="setup-heading">
+    <h2 id="setup-heading">2. Set it up</h2>
+    <ol>
+      <li><strong>WiFi.</strong> Enter it in the installer after flashing. If you skip that, join the open <code>Generator Setup</code> hotspot within 15 minutes of powering the board and pick your network (cycle power to reopen it).</li>
+      <li><strong>Dashboard.</strong> Open <code>http://&lt;controller-ip&gt;/</code>. Under <strong>Relay setup</strong>, pick your <strong>Generator Model</strong> and <strong>Run Detection Source</strong>. Set the <strong>Time Zone</strong> and any Home Assistant or Cerbo GX settings under <strong>Controller settings</strong>, then restart the controller.</li>
+      <li><strong>Home Assistant</strong> (optional). Add the discovered device. Home Assistant sets the controller's encryption key while adopting it; add it within 15 minutes of powering the controller.</li>
+      <li><strong>Wire it.</strong> Follow the <a href="Documentation/wiring-guide.html">wiring guide</a> for your generator and board, and test a manual start and stop before enabling any automatic source.</li>
+    </ol>
+  </section>
+
+  <section class="card" aria-labelledby="update-heading">
+    <h2 id="update-heading">Updates</h2>
+    <p>The controller checks this site for new firmware. Install it with <strong>Install Firmware Update</strong> in the dashboard or Home Assistant; it only installs while the generator is stopped, because the controller restarts.</p>
+    <p class="warn">Only the Predator 5000 on the Bevrlink board has been tested on a real generator. Check every connection with a meter and the generator's manual.</p>
+  </section>
+
+  <footer>
+    <span id="version"></span>
+    <a href="https://github.com/bb12489/esphome-gen-control">Source, documentation and issues on GitHub</a> · MIT license
+  </footer>
+</main>
+<script>
+  'use strict';
+  const select = document.getElementById('board');
+  const installer = document.getElementById('installer');
+  const status = document.getElementById('board-status');
+  const meta = document.getElementById('board-meta');
+  let boards = [];
+
+  function show(index) {
+    const board = boards[index];
+    if (!board) return;
+    installer.setAttribute('manifest', board.manifest);
+    status.hidden = !board.status;
+    status.textContent = board.status;
+    status.dataset.tone = /untested|not yet/i.test(board.status) ? 'warn' : 'ok';
+    meta.textContent = board.chip + ' · firmware ' + (board.version || '');
+    try { localStorage.setItem('gen-install-board', board.id); } catch { /* private mode */ }
+  }
+
+  fetch('firmware/boards.json', {cache: 'no-store'})
+    .then(response => { if (!response.ok) throw new Error(response.status); return response.json(); })
+    .then(data => {
+      boards = (data.boards || []).map(board => ({...board, version: data.version}));
+      if (!boards.length) throw new Error('empty');
+      select.replaceChildren(...boards.map((board, index) => new Option(board.name, String(index))));
+      let saved = null;
+      try { saved = localStorage.getItem('gen-install-board'); } catch { /* private mode */ }
+      const start = Math.max(0, boards.findIndex(board => board.id === saved));
+      select.value = String(start);
+      select.disabled = false;
+      select.onchange = () => show(Number(select.value));
+      show(start);
+      document.getElementById('version').textContent = 'Firmware ' + data.version + ' · ';
+    })
+    .catch(() => {
+      select.replaceChildren(new Option('No firmware published yet'));
+      meta.textContent = 'Firmware has not been published yet. See the GitHub page to build it yourself.';
+    });
+</script>
+</body>
+</html>

@@ -1,34 +1,17 @@
-# Waveshare ESP32-S3-Relay-6CH (https://docs.waveshare.com/ESP32-S3-Relay-6CH). Not yet tested with a
-# generator. ESP32-S3-WROOM-1U, six HLS8L-DC5V relays (COM/NO/NC) driven through PC817 optocouplers from an
-# isolated 5 V supply, 7-36 V input, native USB-C, DIN-rail case.
+# Waveshare ESP32-S3-Relay-6CH (not yet tested with a generator): your own build. Prebuilt firmware for
+# this board is published with each release.
 # Build and flash:  esphome run esphome/waveshare-s3-relay-6ch.yaml
 #
-# The firmware uses CH1-CH4. CH5 (GPIO45) and CH6 (GPIO46) are on strapping pins and stay unused.
-# Other on-board parts are left alone: buzzer GPIO21, RGB LED GPIO38, RS485 GPIO17/18, BOOT GPIO0.
+# Personal settings go in substitutions below; they override the defaults in generator-core.yaml.
+# Most of them can also be changed later from the dashboard (Controller settings).
 substitutions:
-  board_name: "Waveshare ESP32-S3-Relay-6CH"
-  # Relay roles: K1 start, K2 kill/stop, K3 run, K4 eco/preheat. Every relay is energized by a HIGH pin.
-  k1_pin: GPIO1    # CH1
-  k1_inverted: "false"
-  k2_pin: GPIO2    # CH2
-  k2_inverted: "false"
-  k3_pin: GPIO41   # CH3
-  k3_inverted: "false"
-  k4_pin: GPIO42   # CH4
-  k4_inverted: "false"
-  # I2C and the auto-start contact use the Pico-style header (3.3 V logic, not isolated).
-  i2c_sda: GPIO6
-  i2c_scl: GPIO7
-  contact_pin: GPIO15   # not a strapping pin on the ESP32-S3
-  contact_strapping: "false"
-
-esp32:
-  board: esp32-s3-devkitc-1
-  framework:
-    type: esp-idf
+  timezone: "UTC"                 # default time zone; the Time Zone setting or Home Assistant can override it
 
 packages:
+  board: !include boards/waveshare-s3-relay-6ch.yaml
   core: !include generator-core.yaml
-  # Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client, so it is off by
-  # default. Set the cerbo_* substitutions in cerbo-link.yaml and uncomment:
+  network: !include network-diy.yaml
+  # Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client (about 7% of
+  # flash), so it is off in your own build by default. Uncomment to include it; its broker, Portal ID and
+  # relay are set from the dashboard.
   # cerbo_link: !include cerbo-link.yaml

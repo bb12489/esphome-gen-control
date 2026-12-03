@@ -1,0 +1,142 @@
+# Builds the prebuilt firmware (esphome/release.yaml) for every board in esphome/boards/, attaches it to
+# the GitHub release, and publishes the browser installer, OTA manifests and wiring guide to GitHub Pages.
+#
+# Runs when a release is published (tag like v1.2.0), or by hand (Actions > Release firmware > Run
+# workflow) to refresh the Pages site with a "dev" build.
+name: Release firmware
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-firmware
+  cancel-in-progress: false
+
+env:
+  ESPHOME_VERSION: "2026.11.1"
+
+jobs:
+  boards:
+    runs-on: ubuntu-latest
+    outputs:
+      boards: ${{ steps.list.outputs.boards }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          boards=$(ls esphome/boards/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | jq -R . | jq -cs .)
+          echo "boards=$boards" >> "$GITHUB_OUTPUT"
+      - id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          echo "version=${version:-dev}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: boards
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        board: ${{ fromJSON(needs.boards.outputs.boards) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build firmware
+        id: build
+        uses: esphome/build-action@v8.2.0
+        with:
+          yaml-file: esphome/release.yaml
+          version: ${{ env.ESPHOME_VERSION }}
+          complete-manifest: true
+          substitutions: |
+            board=${{ matrix.board }}
+            release_version=${{ needs.boards.outputs.version }}
+
+      - name: Collect files
+        env:
+          BOARD: ${{ matrix.board }}
+          VERSION: ${{ needs.boards.outputs.version }}
+          OUT_NAME: ${{ steps.build.outputs.name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          set -euo pipefail
+          # build-action writes its files to a folder named after the device ($OUT_NAME); search the
+          # workspace so a layout change in the action does not break the release.
+          factory=$(find . -name '*.factory.bin' -not -path './.git/*' | head -n1)
+          test -n "$factory" || { echo "No factory.bin found (output name: $OUT_NAME)"; exit 1; }
+          out_dir=$(dirname "$factory")
+          ota=$(find "$out_dir" -name '*.ota.bin' | head -n1)
+          manifest="$out_dir/manifest.json"
+          ls -la "$out_dir"
+          dest="site/firmware/$BOARD"
+          mkdir -p "$dest"
+          cp "$factory" "$dest/firmware.factory.bin"
+          cp "$ota" "$dest/firmware.ota.bin"
+          python3 scripts/release_manifest.py "$manifest" "$dest" "$BOARD" "$VERSION" "${RELEASE_URL:-}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.board }}
+          path: site/firmware/${{ matrix.board }}
+          if-no-files-found: error
+
+  publish:
+    needs: [boards, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          path: site/firmware
+
+      - name: Assemble site
+        env:
+          VERSION: ${{ needs.boards.outputs.version }}
+        run: |
+          set -euo pipefail
+          for dir in site/firmware/firmware-*; do mv "$dir" "site/firmware/${dir#site/firmware/firmware-}"; done
+          cp web/* site/
+          mkdir -p site/Documentation site/esphome/ui
+          cp Documentation/wiring-guide.html Documentation/wiring-profiles.json site/Documentation/
+          cp esphome/ui/dashboard.js esphome/ui/dashboard.css site/esphome/ui/
+          python3 scripts/release_manifest.py --boards Documentation/wiring-profiles.json site/firmware "$VERSION" \
+            > site/firmware/boards.json
+
+      - name: Attach firmware to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          for dir in site/firmware/*/; do
+            board=$(basename "$dir")
+            cp "$dir/firmware.factory.bin" "assets/esp-gen-control-$board.factory.bin"
+            cp "$dir/firmware.ota.bin" "assets/esp-gen-control-$board.ota.bin"
+          done
+          gh release upload "$TAG" assets/* --clobber
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

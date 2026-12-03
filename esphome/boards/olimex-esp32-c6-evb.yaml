@@ -1,0 +1,58 @@
+# Board definition (chip and pins only). Used by esphome/olimex-esp32-c6-evb.yaml (your own build) and
+# esphome/release.yaml (prebuilt firmware).
+# Olimex ESP32-C6-EVB rev A (https://github.com/OLIMEX/ESP32-C6-EVB, open-source hardware). Not yet tested
+# with a generator. ESP32-C6-WROOM-1-N4, four 5 V relays (COM/NO/NC) switched by digital transistors,
+# four PC817 opto-isolated inputs (5-30 V DC; the GPIO reads LOW when voltage is applied, 47 k pull-ups on
+# the board), 8-50 V DC input, native USB-C, UEXT. Pins checked against the rev A KiCad netlist.
+#   IN1 GPIO1  run detection ("Board input (IN1)")    IN4 GPIO15  auto-start contact
+#   IN2 GPIO2, IN3 GPIO3 unused; LED GPIO8, button GPIO9 (BUT1), GPIO0 free on the EXT header.
+substitutions:
+  board_id: "olimex-esp32-c6-evb"
+  board_name: "Olimex ESP32-C6-EVB"
+  # Relay roles: K1 start, K2 kill/stop, K3 run, K4 eco/preheat. Every relay is energized by a HIGH pin.
+  k1_pin: GPIO10   # REL1
+  k1_inverted: "false"
+  k2_pin: GPIO11   # REL2
+  k2_inverted: "false"
+  k3_pin: GPIO22   # REL3
+  k3_inverted: "false"
+  k4_pin: GPIO23   # REL4
+  k4_inverted: "false"
+  # I2C on UEXT (2.2 k pull-ups on the board).
+  i2c_sda: GPIO6
+  i2c_scl: GPIO7
+  i2c_scl_strapping: "false"
+  # Auto-start contact on opto input IN4. GPIO15 is a C6 strapping pin, but it only selects the JTAG signal
+  # source and only when the JTAG_SEL_ENABLE efuse is burned, and the input's pull-up keeps it high at boot.
+  contact_pin: GPIO15
+  contact_strapping: "true"
+
+esp32:
+  board: esp32-c6-devkitc-1
+  framework:
+    type: esp-idf
+
+esphome:
+  on_boot:
+    - priority: -50
+      then:
+        - lambda: |-
+            id(board_input_present) = true;
+            id(board_input_on) = id(board_run_input).state;
+
+binary_sensor:
+  # Opto input IN1: voltage present (for example the generator's 12 V DC output) = generator running.
+  - platform: gpio
+    name: "Board Input IN1"
+    id: board_run_input
+    entity_category: diagnostic
+    icon: "mdi:import"
+    pin:
+      number: GPIO1
+      mode: input
+      inverted: true
+    filters:
+      - delayed_on: 200ms
+      - delayed_off: 200ms
+    on_state:
+      - lambda: 'id(board_input_on) = x;'

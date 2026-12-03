@@ -46,54 +46,75 @@ Remote start, stop and automation for portable generators, running on a 4-channe
 
 ## Hardware
 
-You need an ESP32 relay board with at least four relays. Each supported board has its own firmware file in `esphome/`; all of them share the same features, generator models and dashboard.
+You need an ESP32 relay board with at least four relays. Each supported board has its own prebuilt firmware in the [installer](https://bb12489.github.io/esphome-gen-control/); all of them share the same features, generator models and dashboard. All of them run straight from the generator's 12 V starter battery.
 
-| Board | Firmware file | Status |
+| Board | Why pick it | Status |
 |---|---|---|
-| **Bevrlink 4-channel ESP32-C6** (reference): four 12 V relays, 12 V input | `bevrlink-c6-4ch.yaml` | ✅ Tested with the Predator 5000 |
-| **[Waveshare ESP32-S3-Relay-6CH](https://docs.waveshare.com/ESP32-S3-Relay-6CH)**: six optocoupler-isolated relays, 7–36 V input, USB-C, DIN-rail case | `waveshare-s3-relay-6ch.yaml` | ⚠️ Untested |
+| **[Olimex ESP32-C6-EVB](https://www.olimex.com/Products/IoT/ESP32-C6/ESP32-C6-EVB/open-source-hardware)** (also at DigiKey) | Open-source hardware. Four relays (COM/NO/NC), **four opto-isolated inputs** for run detection and the auto-start contact, 8–50 V DC input, USB-C. | ⭐ Recommended · ⚠️ untested |
+| **[Waveshare ESP32-S3-Relay-6CH](https://www.waveshare.com/esp32-s3-relay-6ch.htm)** | Six isolated relays, 7–36 V DC input, USB-C, DIN-rail case. No inputs: run detection comes from Home Assistant, a Cerbo GX or a header sensor. | ⭐ Recommended · ⚠️ untested |
+| **ESP32-C5-EVB** (AliExpress, Tindie) | C5 version of the C6-EVB layout with 2.4 and 5 GHz WiFi, 4.5–40 V DC input. Check the relay order before wiring. | ⚠️ Untested |
+| **Bevrlink 4-channel ESP32-C6** | The reference board, same pin layout as the C6-EVB. | ✅ Tested with the Predator 5000 · out of stock |
 
-Both run straight from the generator's 12 V starter battery. The firmware uses four relays, which it calls K1–K4; the wiring guide shows them with your board's own labels.
+> **Buy the genuine Olimex C6-EVB.** Clones of it have been reported to need a press of RESET after power-up, which is a problem for a controller that has to restart on its own after a power cut. If yours does, a 10 kΩ resistor from BOOT (GPIO9) to 3.3 V fixes it.
 
-| Role | Bevrlink | Waveshare |
-|---|---|---|
-| K1 · start / crank | K1 (GPIO10) | CH1 (GPIO1) |
-| K2 · kill circuit or stop | K2 (GPIO11) | CH2 (GPIO2) |
-| K3 · run / ignition | K3 (GPIO22) | CH3 (GPIO41) |
-| K4 · Eco throttle or diesel preheat | K4 (GPIO23) | CH4 (GPIO42) |
-| I2C sensor (SDA / SCL) | GPIO6 / GPIO7 | GPIO6 / GPIO7 (header) |
-| Auto-start contact (to GND) | GPIO15 | GPIO15 (header) |
+The firmware uses four relays, which it calls K1–K4; the wiring guide shows them with your board's own labels. Every relay is energized by a HIGH pin.
 
-**Another board?** Copy the closest board file and change the chip, relay pins and polarity, I2C pins and contact pin; the logic lives in `generator-core.yaml` and doesn't change. Please [open an issue](https://github.com/bb12489/esphome-gen-control/issues) with the board's documentation so it can be added for everyone.
+| Role | Olimex C6-EVB / Bevrlink | Waveshare 6CH | ESP32-C5-EVB |
+|---|---|---|---|
+| K1 · start / crank | REL1 (GPIO10) | CH1 (GPIO1) | R1 (GPIO9) |
+| K2 · kill circuit or stop | REL2 (GPIO11) | CH2 (GPIO2) | R2 (GPIO10) |
+| K3 · run / ignition | REL3 (GPIO22) | CH3 (GPIO41) | R3 (GPIO0) |
+| K4 · Eco throttle or diesel preheat | REL4 (GPIO23) | CH4 (GPIO42) | R4 (GPIO26) |
+| Run detection input | IN1 (GPIO1, opto) | none | IN1 (GPIO1, opto) |
+| Auto-start contact | IN4 (GPIO15, opto) | GPIO15 to GND (header) | IN4 (GPIO15, opto) |
+| I2C sensor (SDA / SCL) | GPIO6 / GPIO7 (UEXT) | GPIO6 / GPIO7 (header) | GPIO6 / GPIO7 (UEXT) |
 
-> **Run detection.** The firmware confirms every start and stop against a "generator running" signal. A reliable sensor that wires directly to these relay boards is still being developed. Until then, the controller can take that signal from **Home Assistant** (any entity, from any inverter) or directly from a **Victron Cerbo GX**; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source). Never connect generator AC directly to the board.
+**Opto inputs** (C6-EVB and C5-EVB) take 5–30 V DC and are isolated from the board. For run detection, wire the generator's 12 V DC output to IN1 and choose **Board input (IN1)** as the Run Detection Source. For the auto-start contact, wire battery + → inverter relay → IN4+, and IN4− → battery −.
+
+**Battery voltage** isn't measured by any of these boards on their own; a sensor on the I2C pins (or, in a future release, a two-resistor divider to a spare ADC pin) is needed, so the battery readings and the battery charge run are pending.
+
+**Another board?** Copy the closest file in `esphome/boards/` and change the chip, relay pins and polarity, I2C pins and contact pin, then add an entry file like `esphome/olimex-esp32-c6-evb.yaml`; the logic lives in `generator-core.yaml` and doesn't change. Every file in `esphome/boards/` gets prebuilt firmware with the next release. Please [open an issue](https://github.com/bb12489/esphome-gen-control/issues) with the board's documentation so it can be added for everyone.
+
+> **Never connect generator AC to the board.** Run detection uses the generator's DC output, Home Assistant or a Cerbo GX.
 
 ## Installation
 
-1. **Wire it up.** Use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered. Pick your generator and your relay board to see each relay connection.
-2. **Configure.** Install [ESPHome](https://esphome.io/guides/installing_esphome) (2026.11 or newer), then create your secrets file:
+1. **Wire it up.** Use the [wiring guide](https://bb12489.github.io/esphome-gen-control/Documentation/wiring-guide.html) before the controller is ever powered. Pick your generator and your relay board to see each relay connection.
+2. **Flash it from your browser.** Open the **[installer](https://bb12489.github.io/esphome-gen-control/)** in Chrome or Edge on a computer, choose your board, connect it by USB and click **Connect and install**. When it finishes, enter your WiFi network. No ESPHome install or YAML needed.
+3. **First boot.**
+   - Open `http://<controller-ip>/`. If you skipped WiFi in the installer, join the open `Generator Setup` hotspot within 15 minutes of powering the board and pick your network.
+   - Under **Relay setup**, pick your **Generator Model** (or **Other** and a **Relay Profile**) and the **Run Detection Source**.
+   - Under **Controller settings**, set the **Time Zone** and, if you use them, the **Home Assistant Run Entity** or the **Cerbo** settings. Those apply after **Restart Controller**.
+   - Confirm that run detection reports running and stopped correctly, and test a manual start and stop before enabling any automatic source.
+4. **Home Assistant** (optional). Add the discovered device within 15 minutes of powering the controller; Home Assistant sets its encryption key while adopting it.
+
+**Updates.** The controller checks for new releases. Install one with **Install Firmware Update** in the dashboard or Home Assistant; it refuses while the generator runs, because the controller restarts and its relays switch off.
+
+**Security of the prebuilt firmware.** The `Generator Setup` hotspot is open, so it only opens while the controller hasn't reached WiFi since power-on and closes 15 minutes after power-on. Until Home Assistant adopts it, the controller's API has no key; if you don't use Home Assistant, the API refuses connections after those 15 minutes. The dashboard has no login, so keep the controller on a trusted network.
+
+<details><summary><strong>Build it yourself</strong> (custom pins, a dashboard login, your own keys)</summary>
+
+1. Install [ESPHome](https://esphome.io/guides/installing_esphome) (2026.11 or newer), then create your secrets file:
    ```bash
    cp esphome/secrets.yaml.example esphome/secrets.yaml
    ```
-   Fill in `wifi_ssid`, `wifi_password`, `fallback_ap_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`; it also encrypts OTA updates). Optionally:
-   - set your time zone by adding a `timezone:` line to the `substitutions:` of your board file (for example `esphome/bevrlink-c6-4ch.yaml`);
-   - to follow a Cerbo GX over WiFi, set the broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`, then uncomment its `packages:` include in your board file. It's off by default because MQTT adds about 7% to the firmware size.
-3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi, encrypted with your API key. A controller still running older firmware with an OTA password needs one migration step; see the comment above `ota:` in the YAML.
+   Fill in `wifi_ssid`, `wifi_password`, `fallback_ap_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`; it also encrypts OTA updates).
+2. Optional, in your entry file (`esphome/bevrlink-c6-4ch.yaml` or `esphome/waveshare-s3-relay-6ch.yaml`): the default `timezone`, a `friendly_name`, and the Cerbo package (uncomment its line under `packages:`; it's off by default in your own build because MQTT adds about 7% to the firmware size).
+3. Flash by USB the first time; later updates go over WiFi, encrypted with your API key. A controller still running older firmware with an OTA password needs one migration step; see the comment above `ota:` in `esphome/network-diy.yaml`.
    ```bash
    esphome run esphome/bevrlink-c6-4ch.yaml        # or esphome/waveshare-s3-relay-6ch.yaml
    ```
-4. **First boot.**
-   - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead, using your `fallback_ap_password`.
-   - Under **Relay setup**, pick your **Generator Model** (or **Other** and a **Relay Profile**) and the **Run Detection Source**.
-   - Confirm that run detection reports running and stopped correctly.
-   - Test a manual start and stop before enabling any automatic source.
+4. If WiFi fails, the controller opens the `Generator Fallback` hotspot, protected by your `fallback_ap_password`.
+
+Your own build doesn't check the project's releases for updates; pull the repo and run `esphome run` again.
+</details>
 
 ## Using it
 
 - **Dashboard.** **Start generator** and **Stop generator** go through the same safety checks as automatic starts. The status card shows the confirmed engine state, what started it, and whether auto-start is armed. Settings, maintenance, battery charge and schedules sit in collapsible panels below. The theme button switches between system, light and dark.
 - **Auto-start.**
   - **Contact:** wire your inverter's generator relay to GPIO15 and GND. Its timing is set by Steady Time (10 s), Minimum Run (20 min) and Cooldown (2 min).
-  - **Cerbo over WiFi:** if you built the firmware with the Cerbo package, turn on **Cerbo Link** instead. See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
+  - **Cerbo over WiFi:** set the **Cerbo Broker**, **Cerbo Portal ID** and **Cerbo Relay**, restart, then turn on **Cerbo Link** instead (included in the prebuilt firmware; in your own build, enable the Cerbo package). See the [external control guide](Documentation/external-control-guide.md#cerbo-over-wifi-mqtt-no-2-wire-cable).
   - **Manual stop:** a manual stop always takes effect immediately.
 - **Automation.** Enable **Exercise Run**, the schedules or **Quiet Hours** in the dashboard; all are off by default. **Battery Charge Run** is pending until battery-voltage sensing hardware is settled. Use **Travel / storage mode** before moving or servicing the generator. Details are in the [dashboard guide](Documentation/dashboard-setup-guide.md#schedules-exercise-run-and-quiet-hours).
 - **Generator model and relay profile.** Picking a model sets its relay profile, and the wiring guide opens on that model. Either can change only while the generator is confirmed stopped.
@@ -101,10 +122,11 @@ Both run straight from the generator's 12 V starter battery. The firmware uses f
   ![Relay setup panel](Documentation/images/relay-setup-light.png)
 
 - **Run detection.** Every start and stop is confirmed against a "generator running" signal. Choose where it comes from with **Run Detection Source** under **Relay setup**:
-  - **Local sensor** (default): a sensor wired to the controller.
+  - **Local sensor** (default): an INA3221 on the I2C pins.
+  - **Board input (IN1):** on boards with opto inputs, the generator's 12 V DC output wired to IN1. No extra hardware.
   - **Home Assistant (numeric):** any Home Assistant entity, from any inverter (Victron, Sol-Ark, EG4 and others), a CT clamp or a smart plug. The generator counts as running above **Remote Run Threshold**, for example 90 for AC input volts. AC input voltage or frequency works best; watts read 0 with no load.
   - **Home Assistant (on/off):** any Home Assistant binary sensor, including a template sensor you build from an inverter's text status.
-  - **Cerbo GX (MQTT):** reads the Victron inverter's AC input voltage straight from the Cerbo. It needs the Cerbo package.
+  - **Cerbo GX (MQTT):** reads the Victron inverter's AC input voltage straight from the Cerbo (set **Cerbo VE.Bus Instance** too).
 
   How it behaves:
   - **Confirmation:** remote sources confirm more slowly, so starts and stops wait up to **Run Confirmation Timeout** (default 90 s).
@@ -112,7 +134,7 @@ Both run straight from the generator's 12 V starter battery. The firmware uses f
   - **Push-button profile:** it needs the local sensor.
   - **Status:** **Run Detection Status** shows the active source, its value and running or stopped.
 
-  Choose the Home Assistant entity in the YAML before flashing; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source).
+  Set the entity with **Home Assistant Run Entity** under **Controller settings** (for example `sensor.inverter_ac_input_voltage`, or a `binary_sensor` for on/off), then restart the controller; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source).
 
   ![Run detection status and source setting](Documentation/images/run-detection-dark.png)
 

@@ -1,0 +1,12 @@
+# Prebuilt release firmware, built by .github/workflows/release.yml for every board in boards/:
+#   esphome -s board bevrlink-c6-4ch -s release_version 1.2.3 compile esphome/release.yaml
+# No secrets: WiFi, the API key and settings are set up after flashing (see network-release.yaml).
+# For your own build, use an entry file such as bevrlink-c6-4ch.yaml instead.
+substitutions:
+  board: "bevrlink-c6-4ch"
+
+packages:
+  board: !include boards/${board}.yaml
+  core: !include generator-core.yaml
+  network: !include network-release.yaml
+  cerbo_link: !include cerbo-link.yaml

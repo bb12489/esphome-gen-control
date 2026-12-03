@@ -30,11 +30,11 @@ The dashboard shows the starter battery, generator output, runtime, and controll
 
    | Profile | Relay behavior |
    | --- | --- |
-   | **Predator 5000** (default) | Uses the Predator power, start, kill, and Eco Throttle circuits in the board installation guides. |
-   | **Maintained two-wire** | Uses K3 (GPIO22). Its COM and NO contacts close for the run request and open to request stop. |
-   | **Momentary start and stop** | Pulses K1 (GPIO10, active-high) for start and K2 (GPIO11, active-low) for stop. Use COM and NO for both on boards that match the configured drive polarity. The default pulse is 500 ms. |
-   | **Key switch (ignition + crank)** | Works like a key switch. Energizes K2 and K3 (GPIO22, COM/NO ignition) and holds them while running. It then optionally energizes K4 (GPIO23, COM/NO) for preheat and closes K1 (GPIO10, COM/NO) to crank. K1 releases when running is confirmed or after **Key Switch Crank Time**. K4 stays on during cranking and releases with K1. Stop opens every relay. For the Honda EU7000is, Yamaha EF4500iSDE and Kubota GL11000; see the [wiring guide](wiring-guide.html). |
-   | **Single push-button (start/stop)** | For a generator with one toggle push-button ENGINE START/STOP and an automatic choke. K1 (GPIO10, COM/NO) is wired across the button, and the generator's main switch stays ON. Start presses K1 for **Push-Button Press Time** and waits for confirmed running, with the normal retries and failed-start lockout. Stop presses K1 for **Push-Button Stop Press Time**. See the push-button notes below. |
+   | **Predator 5000** (default) | K1 across the start push button, K3 across the engine switch's RUN contacts, K2 COM/NC in series with the cut Gray kill wire (energized only while running), K4 Eco Throttle. The engine switch stays in OFF. |
+   | **Maintained two-wire** | Uses K3. Its COM and NO contacts close for the run request and open to request stop. |
+   | **Momentary start and stop** | Pulses K1 for start and K2 for stop, on their COM and NO contacts. The default pulse is 500 ms. |
+   | **Key switch (ignition + crank)** | Works like a key switch. Energizes K2 and K3 (COM/NO ignition) and holds them while running. It then optionally energizes K4 (COM/NO) for preheat and closes K1 (COM/NO) to crank. K1 releases when running is confirmed or after **Key Switch Crank Time**. K4 stays on during cranking and releases with K1. Stop opens every relay. For the Honda EU7000is, Yamaha EF4500iSDE and Kubota GL11000; see the [wiring guide](wiring-guide.html). |
+   | **Single push-button (start/stop)** | For a generator with one toggle push-button ENGINE START/STOP and an automatic choke. K1 (COM/NO) is wired across the button, and the generator's main switch stays ON. Start presses K1 for **Push-Button Press Time** and waits for confirmed running, with the normal retries and failed-start lockout. Stop presses K1 for **Push-Button Stop Press Time**. See the push-button notes below. |
 
 3. Check that **Active model** and **Active profile** show your choice. The controller stores the selection across reboots. Changes require fresh stopped feedback, idle control sequences, de-energized relay outputs, and an inactive external start input. In the momentary profile, **Relay Pulse Duration** sets the start and stop pulse length from 100 to 2,000 ms. In the key switch profile, **Key Switch Crank Time** (1–15 s, default 5 s) limits each crank attempt and **Key Switch Preheat Time** (0–30 s, default 0 = no preheat) sets the K4 glow time before cranking. Take both from the generator manual. Run feedback is sampled every second, so cranking can continue up to about one second after the engine catches.
 4. Check the live readings before testing control. The firmware uses INA3221 channel 1 as low-voltage run feedback and channel 2 for the starter battery check. Channel 1 must read above 10 V when running and at most 10 V when stopped. A maintained relay closure is a request to run. Verify that the dashboard reports the actual running and stopped states when testing.
@@ -76,20 +76,15 @@ Every start and stop is confirmed against a "generator running" signal. **Run De
 
 | Source | Use it when | Setup |
 |---|---|---|
-| **Local sensor** (default) | You have a sensor wired to the controller. | Nothing to set. |
-| **Home Assistant (numeric)** | Home Assistant already sees the generator's output, from any inverter (Victron, Sol-Ark, EG4 and others), a CT clamp or a smart plug. | Set `ha_run_sensor` to that entity, and set **Remote Run Threshold**. |
-| **Home Assistant (on/off)** | You have a Home Assistant `binary_sensor` that is on while the generator runs. | Set `ha_run_binary_sensor` to that entity. |
-| **Cerbo GX (MQTT)** | The generator feeds a Victron inverter's AC input. | Build with the Cerbo package and set `cerbo_vebus_instance`. |
+| **Local sensor** (default) | You have an INA3221 on the I2C pins. | Nothing to set. |
+| **Board input (IN1)** | Your board has opto inputs (Olimex C6-EVB, ESP32-C5-EVB) and the generator has a 12 V DC output, or any signal that is on only while it runs. | Wire it to IN1 (5–30 V DC, isolated). |
+| **Home Assistant (numeric)** | Home Assistant already sees the generator's output, from any inverter (Victron, Sol-Ark, EG4 and others), a CT clamp or a smart plug. | Set **Home Assistant Run Entity** to that entity, and set **Remote Run Threshold**. |
+| **Home Assistant (on/off)** | You have a Home Assistant `binary_sensor` that is on while the generator runs. | Set **Home Assistant Run Entity** to that `binary_sensor`. |
+| **Cerbo GX (MQTT)** | The generator feeds a Victron inverter's AC input. | Set the Cerbo settings, including **Cerbo VE.Bus Instance**. |
 
 **Choose the right signal.** AC input **voltage** or **frequency** is best, because it's present as soon as the generator produces power, with or without load. Avoid **watts**: a running generator with no load, or one the inverter hasn't accepted yet, reads about 0 W and would look stopped. **Remote Run Threshold** decides what counts as running, for example `90` for volts or `40` for hertz.
 
-**Set the entity before flashing.** The Home Assistant entities are fixed in the firmware. Add them to the `substitutions:` of your board file (for example `esphome/bevrlink-c6-4ch.yaml`); the defaults are in `esphome/generator-core.yaml`:
-
-```yaml
-substitutions:
-  ha_run_sensor: sensor.victron_ac_input_voltage      # your entity ID
-  ha_run_binary_sensor: binary_sensor.generator_running
-```
+**Set the entity.** Under **Controller settings**, enter the entity ID in **Home Assistant Run Entity** (for example `sensor.victron_ac_input_voltage`, or `binary_sensor.generator_running` for the on/off source) and choose **Save**, then **Restart Controller**: the controller subscribes to the entity when it starts. In your own build, the `ha_run_entity` substitution sets the default.
 
 If your inverter only reports a text status (such as "Generator") or uses different units, create a template binary sensor in Home Assistant and use the on/off source:
 
@@ -105,7 +100,7 @@ template:
         availability: "{{ states('sensor.YOUR_AC_INPUT_VOLTAGE') not in ['unknown', 'unavailable'] }}"
 ```
 
-**Cerbo GX source.** The Cerbo package reads `N/<portalId>/vebus/<instance>/Ac/ActiveIn/L1/V`, the inverter's AC input voltage. Set `cerbo_vebus_instance` in `esphome/cerbo-link.yaml` to the inverter's VRM instance (Cerbo: **Settings > Device list >** your Multi or Quattro **> Device > VRM instance**; often `276`). Turn on **Cerbo Link**, then select **Cerbo GX (MQTT)**. This topic isn't verified on a live Cerbo yet, so check **Run Detection Status** after setup.
+**Cerbo GX source.** The Cerbo package reads `N/<portalId>/vebus/<instance>/Ac/ActiveIn/L1/V`, the inverter's AC input voltage. Set **Cerbo VE.Bus Instance** under **Controller settings** to the inverter's VRM instance (Cerbo: **Settings > Device list >** your Multi or Quattro **> Device > VRM instance**; often `276`). Turn on **Cerbo Link**, then select **Cerbo GX (MQTT)**. This topic isn't verified on a live Cerbo yet, so check **Run Detection Status** after setup.
 
 **How remote sources behave.**
 - **Confirmation time:** starts and stops wait up to **Run Confirmation Timeout** (default 90 s) for confirmation. This allows for Home Assistant's polling and for the inverter's acceptance delay; a Victron often waits 30–60 s before accepting a generator. With the local sensor, this setting is ignored.
@@ -126,9 +121,9 @@ Kohler specifies at least two minutes of unloaded operation for cooldown when us
 
 ## Schedules, exercise run and quiet hours
 
-**Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
+**Clock.** The supported boards have no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
 
-**Time zone.** Add a `timezone` substitution to your board file (for example `esphome/bevrlink-c6-4ch.yaml`) (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
+**Time zone.** Choose it with **Time Zone** under **Controller settings** (for example "US Mountain"); it applies immediately. "Build default" uses the `timezone` substitution, `"UTC"` unless your own build sets another (an IANA name such as `America/Denver` or a POSIX TZ string). Schedules and quiet hours use this local time.
 
 **Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "exercise run" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
 

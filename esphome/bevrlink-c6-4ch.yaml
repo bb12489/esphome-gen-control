@@ -1,33 +1,17 @@
-# Bevrlink 4-channel ESP32-C6 relay board (reference board, tested with the Predator 5000).
-# Four SRD-12VDC-SL-C relays (COM/NO/NC), 12 V input, no RTC.
+# Bevrlink 4-channel ESP32-C6 relay board (reference board, tested with the Predator 5000): your own
+# build. Prebuilt firmware for this board is published with each release.
 # Build and flash:  esphome run esphome/bevrlink-c6-4ch.yaml
+#
+# Personal settings go in substitutions below; they override the defaults in generator-core.yaml.
+# Most of them can also be changed later from the dashboard (Controller settings).
 substitutions:
-  board_name: "Bevrlink ESP32-C6 4-Channel"
-  # Relay roles: K1 start, K2 kill/stop, K3 run, K4 eco/preheat. The board energizes K2 with a LOW pin.
-  k1_pin: GPIO10
-  k1_inverted: "false"
-  k2_pin: GPIO11
-  k2_inverted: "true"
-  k3_pin: GPIO22
-  k3_inverted: "false"
-  k4_pin: GPIO23
-  k4_inverted: "false"
-  # I2C for the run-detection / battery sensor (INA3221 at 0x40).
-  i2c_sda: GPIO6
-  i2c_scl: GPIO7
-  # Auto-start contact (pull-up, contact to GND). GPIO15 is an ESP32-C6 strapping pin, but it only selects
-  # the JTAG signal source and only when the JTAG_SEL_ENABLE efuse is burned (not the default), so a
-  # pulled-up input is safe here.
-  contact_pin: GPIO15
-  contact_strapping: "true"
-
-esp32:
-  board: esp32-c6-devkitc-1
-  framework:
-    type: esp-idf
+  timezone: "UTC"                 # default time zone; the Time Zone setting or Home Assistant can override it
 
 packages:
+  board: !include boards/bevrlink-c6-4ch.yaml
   core: !include generator-core.yaml
+  network: !include network-diy.yaml
   # Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client (about 7% of
-  # flash), so it is off by default. Set the cerbo_* substitutions in cerbo-link.yaml and uncomment:
+  # flash), so it is off in your own build by default. Uncomment to include it; its broker, Portal ID and
+  # relay are set from the dashboard.
   # cerbo_link: !include cerbo-link.yaml

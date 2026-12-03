@@ -1,8 +1,9 @@
 # Cerbo Link: follow the Victron Cerbo GX generator start/stop relay over WiFi (MQTT).
 #
-# Included from a board file (for example bevrlink-c6-4ch.yaml) with `packages:`. Optional at runtime: the "Cerbo Link"
-# switch is OFF by default and the MQTT client stays disabled until it is turned on. The broker
-# cannot change at runtime, so set the cerbo_* substitutions (see Documentation/external-control-guide.md).
+# Included from an entry file (for example bevrlink-c6-4ch.yaml) or release.yaml with `packages:`. Optional
+# at runtime: the "Cerbo Link" switch is OFF by default and the MQTT client stays disabled until it is
+# turned on. Its settings (Cerbo Broker, Cerbo Portal ID, Cerbo Relay, Cerbo VE.Bus Instance) are set from
+# the dashboard or Home Assistant and apply after a restart; the cerbo_* substitutions are their defaults.
 #
 # Victron topics (dbus-flashmq, https://github.com/victronenergy/dbus-flashmq):
 #   N/<portalId>/system/0/Relay/<n>/State   notification, payload {"value": 0|1}  (0 open, 1 closed)
@@ -17,23 +18,17 @@
 #   connection lost / stale / unknown / unparsable data never starts the generator
 
 substitutions:
-  # Placeholders. Override in the main file's substitutions, or on the command line (-s cerbo_broker 192.168.1.50).
+  # Defaults for the runtime settings.
   cerbo_broker: "192.168.1.50"
   cerbo_port: "1883"
   cerbo_portal_id: "000000000000"   # VRM Portal ID: Cerbo > Settings > VRM online portal
   cerbo_relay: "0"                  # 0 or 1: the Cerbo relay set to "Generator start/stop"
   # VE.Bus instance of the inverter/charger (Cerbo: Settings > Device list > the Multi/Quattro > Device > VRM instance).
   cerbo_vebus_instance: "276"
-  # AC input voltage, used when Run Detection Source = Cerbo GX (MQTT).
-  cerbo_acin_topic: "N/${cerbo_portal_id}/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V"
-  cerbo_state_topic: "N/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
-  cerbo_keepalive_topic: "R/${cerbo_portal_id}/keepalive"
   # Keepalive that does not make the Cerbo republish every topic (dbus-flashmq "suppress-republish"; older
   # Venus OS ignores the option and does a full republish, which also works). The two values this package
   # needs are then requested directly with read requests.
   cerbo_keepalive_quiet: '{"keepalive-options": ["suppress-republish"]}'
-  cerbo_state_read_topic: "R/${cerbo_portal_id}/system/0/Relay/${cerbo_relay}/State"
-  cerbo_acin_read_topic: "R/${cerbo_portal_id}/vebus/${cerbo_vebus_instance}/Ac/ActiveIn/L1/V"
   # Keepalive every 30 s (Victron timeout is 60 s). Data older than 90 s (three missed keepalives) is stale.
   cerbo_stale_ms: "90000u"
   cerbo_lost_stop_ms: "600000u"     # keep running this long after the link or data is lost, then stop
@@ -41,9 +36,64 @@ substitutions:
   cerbo_fresh: >-
     (id(cerbo_link).state && mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected() &&
      id(cerbo_have_data) && millis() - id(cerbo_last_msg_ms) <= ${cerbo_stale_ms})
+  # Keepalive plus read requests for the relay state and the AC input voltage.
+  cerbo_poll: >-
+    mqtt::global_mqtt_client->publish(id(cerbo_keepalive_topic), std::string(R"(${cerbo_keepalive_quiet})"));
+    mqtt::global_mqtt_client->publish(id(cerbo_state_read_topic), std::string());
+    mqtt::global_mqtt_client->publish(id(cerbo_acin_read_topic), std::string());
+
+esphome:
+  on_boot:
+    # Before the core's boot steps: apply the settings, build the topics and subscribe. The MQTT client only
+    # connects once WiFi is up, so the subscriptions are in place before the first connection.
+    - priority: -50
+      then:
+        - lambda: |-
+            const std::string portal = id(cerbo_portal_id).state;
+            const int relay = static_cast<int>(id(cerbo_relay_number).state);
+            const int vebus = static_cast<int>(id(cerbo_vebus_instance_number).state);
+            const std::string relay_path = "system/0/Relay/" + std::to_string(relay) + "/State";
+            const std::string acin_path = "vebus/" + std::to_string(vebus) + "/Ac/ActiveIn/L1/V";
+            id(cerbo_keepalive_topic) = "R/" + portal + "/keepalive";
+            id(cerbo_state_read_topic) = "R/" + portal + "/" + relay_path;
+            id(cerbo_acin_read_topic) = "R/" + portal + "/" + acin_path;
+            if (mqtt::global_mqtt_client == nullptr) return;
+            mqtt::global_mqtt_client->set_broker_address(id(cerbo_broker).state);
+            mqtt::global_mqtt_client->subscribe("N/" + portal + "/" + acin_path,
+                [](const std::string &, const std::string &payload) {
+              // Expect {"value": 230.1}. A fresh null means no AC at the input (generator off), so it counts as 0 V.
+              const size_t key = payload.find("\"value\"");
+              if (key == std::string::npos) return;
+              const size_t colon = payload.find(':', key);
+              if (colon == std::string::npos) return;
+              float v = 0;
+              const size_t start = payload.find_first_not_of(" \t", colon + 1);
+              if (start != std::string::npos && payload.compare(start, 4, "null") == 0) {
+                v = 0.0f;
+              } else if (sscanf(payload.c_str() + colon + 1, "%f", &v) != 1 || !std::isfinite(v)) {
+                return;
+              }
+              id(remote_cerbo_v) = v;
+              id(remote_cerbo_ms) = millis();
+                });
+            mqtt::global_mqtt_client->subscribe("N/" + portal + "/" + relay_path,
+                [](const std::string &, const std::string &payload) {
+              // Expect {"value": 0} or {"value": 1}. null, empty or anything else is unknown.
+              id(cerbo_have_data) = false;
+              const size_t key = payload.find("\"value\"");
+              if (key == std::string::npos) return;
+              const size_t colon = payload.find(':', key);
+              if (colon == std::string::npos) return;
+              float v = 0;
+              if (sscanf(payload.c_str() + colon + 1, "%f", &v) != 1) return;
+              if (v != 0.0f && v != 1.0f) return;
+              id(cerbo_relay_closed) = v == 1.0f;
+              id(cerbo_have_data) = true;
+              id(cerbo_last_msg_ms) = millis();
+                });
 
 mqtt:
-  broker: ${cerbo_broker}
+  broker: ${cerbo_broker}   # replaced at boot by the Cerbo Broker setting
   port: ${cerbo_port}
   enable_on_boot: false   # enabled by the Cerbo Link switch
   discovery: false        # Home Assistant keeps using the native API
@@ -56,51 +106,100 @@ mqtt:
     - lambda: |-
         id(cerbo_have_data) = false;  // data from before a drop is never trusted
         id(remote_cerbo_v) = NAN;
-    - mqtt.publish:
-        topic: ${cerbo_keepalive_topic}
-        payload: ${cerbo_keepalive_quiet}
-    - mqtt.publish:
-        topic: ${cerbo_state_read_topic}
-        payload: ""
-    - mqtt.publish:
-        topic: ${cerbo_acin_read_topic}
-        payload: ""
-  on_message:
-    - topic: ${cerbo_acin_topic}
-      then:
-        - lambda: |-
-            // Expect {"value": 230.1}. A fresh null means no AC at the input (generator off), so it counts as 0 V.
-            const size_t key = x.find("\"value\"");
-            if (key == std::string::npos) return;
-            const size_t colon = x.find(':', key);
-            if (colon == std::string::npos) return;
-            float v = 0;
-            const size_t start = x.find_first_not_of(" \t", colon + 1);
-            if (start != std::string::npos && x.compare(start, 4, "null") == 0) {
-              v = 0.0f;
-            } else if (sscanf(x.c_str() + colon + 1, "%f", &v) != 1 || !std::isfinite(v)) {
-              return;
-            }
-            id(remote_cerbo_v) = v;
-            id(remote_cerbo_ms) = millis();
-    - topic: ${cerbo_state_topic}
-      then:
-        - lambda: |-
-            // Expect {"value": 0} or {"value": 1}. null, empty or anything else is unknown.
-            id(cerbo_have_data) = false;
-            const size_t key = x.find("\"value\"");
-            if (key == std::string::npos) return;
-            const size_t colon = x.find(':', key);
-            if (colon == std::string::npos) return;
-            float v = 0;
-            if (sscanf(x.c_str() + colon + 1, "%f", &v) != 1) return;
-            if (v != 0.0f && v != 1.0f) return;
-            id(cerbo_relay_closed) = v == 1.0f;
-            id(cerbo_have_data) = true;
-            id(cerbo_last_msg_ms) = millis();
+        ${cerbo_poll}
+
+# Settings. They apply after a restart (the topics and broker are set up at boot).
+text:
+  - platform: template
+    name: "Cerbo Broker"
+    id: cerbo_broker
+    entity_category: config
+    icon: "mdi:ip-network"
+    mode: text
+    max_length: 63
+    restore_value: true
+    initial_value: "${cerbo_broker}"
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // Cerbo IP address or host name (letters, digits, dots and hyphens).
+          bool valid = !x.empty() && x.size() <= 63;
+          for (const char c : x) {
+            if (!(isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-')) valid = false;
+          }
+          if (!valid) {
+            ESP_LOGW("cerbo", "Rejected Cerbo broker '%s'", x.c_str());
+            id(cerbo_broker).publish_state(id(cerbo_broker).state);
+            return;
+          }
+          if (x != id(cerbo_broker).state) id(log_event).execute(std::string("Cerbo broker set; restart to apply"));
+          id(cerbo_broker).publish_state(x);
+
+  - platform: template
+    name: "Cerbo Portal ID"
+    id: cerbo_portal_id
+    entity_category: config
+    icon: "mdi:identifier"
+    mode: text
+    max_length: 32
+    restore_value: true
+    initial_value: "${cerbo_portal_id}"
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // VRM Portal ID: letters and digits only (it is part of every MQTT topic).
+          bool valid = !x.empty() && x.size() <= 32;
+          for (const char c : x) {
+            if (!isalnum(static_cast<unsigned char>(c))) valid = false;
+          }
+          if (!valid) {
+            ESP_LOGW("cerbo", "Rejected Cerbo Portal ID '%s'", x.c_str());
+            id(cerbo_portal_id).publish_state(id(cerbo_portal_id).state);
+            return;
+          }
+          if (x != id(cerbo_portal_id).state) id(log_event).execute(std::string("Cerbo Portal ID set; restart to apply"));
+          id(cerbo_portal_id).publish_state(x);
+
+number:
+  - platform: template
+    name: "Cerbo Relay"
+    id: cerbo_relay_number
+    entity_category: config
+    icon: "mdi:electric-switch"
+    min_value: 0
+    max_value: 1
+    step: 1
+    mode: box
+    restore_value: true
+    initial_value: ${cerbo_relay}
+    optimistic: true
+
+  - platform: template
+    name: "Cerbo VE.Bus Instance"
+    id: cerbo_vebus_instance_number
+    entity_category: config
+    icon: "mdi:numeric"
+    min_value: 0
+    max_value: 999
+    step: 1
+    mode: box
+    restore_value: true
+    initial_value: ${cerbo_vebus_instance}
+    optimistic: true
 
 # --- Cerbo Link state ---
 globals:
+  # Topics built at boot from the settings.
+  - id: cerbo_keepalive_topic
+    type: std::string
+    restore_value: no
+  - id: cerbo_state_read_topic
+    type: std::string
+    restore_value: no
+  - id: cerbo_acin_read_topic
+    type: std::string
+    restore_value: no
+
   - id: cerbo_relay_closed
     type: bool
     initial_value: 'false'
@@ -150,15 +249,8 @@ interval:
           condition:
             lambda: 'return id(cerbo_link).state && mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();'
           then:
-            - mqtt.publish:
-                topic: ${cerbo_keepalive_topic}
-                payload: ${cerbo_keepalive_quiet}
-            - mqtt.publish:
-                topic: ${cerbo_state_read_topic}
-                payload: ""
-            - mqtt.publish:
-                topic: ${cerbo_acin_read_topic}
-                payload: ""
+            - lambda: |-
+                ${cerbo_poll}
 
   - interval: 1s
     then:

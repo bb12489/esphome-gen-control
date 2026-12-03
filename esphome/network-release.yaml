@@ -1,0 +1,102 @@
+# Network and security for the prebuilt release firmware (esphome/release.yaml). Nothing secret is built
+# in; each controller is set up after flashing:
+#   WiFi    the browser installer asks for it over USB right after flashing (Improv serial), or join the
+#           open "Generator Setup" hotspot. The hotspot only opens while the controller has not reached
+#           WiFi since power-on, and closes 15 minutes after power-on (cycle power to reopen it).
+#   API key Home Assistant sets a key when it adopts the controller; OTA uploads are then encrypted with it.
+#   Updates the "Firmware" update entity installs new releases from the project's GitHub Pages site.
+
+substitutions:
+  release_version: "dev"   # set by the release workflow
+  firmware_base_url: "https://bb12489.github.io/esphome-gen-control/firmware"
+
+esphome:
+  project:
+    name: "bb12489.esp-gen-control"
+    version: "${release_version}"
+
+wifi:
+  ap:
+    ssid: "Generator Setup"
+  # Once WiFi has connected, never fall back to the hotspot until the next power cycle.
+  on_connect:
+    - lambda: 'wifi::global_wifi_component->set_ap_timeout(0);'
+
+captive_portal:
+
+improv_serial:
+
+provisioning:
+  timeout: 15min
+
+api:
+  encryption: {}
+
+ota:
+  # No encryption block: with a runtime API key, OTA uses that key once Home Assistant has set it.
+  - platform: esphome
+  - platform: http_request
+
+http_request:
+
+# A firmware install restarts the controller, and a restart switches every relay off, which would stop a
+# running generator. So the update entity stays internal and installs only through the "Install Firmware
+# Update" button, which refuses while the generator runs or any relay is on.
+update:
+  - platform: http_request
+    name: "Firmware"
+    id: firmware_update
+    internal: true
+    source: "${firmware_base_url}/${board_id}/manifest.json"
+    update_interval: 6h
+
+text_sensor:
+  - platform: template
+    name: "Firmware Update"
+    id: firmware_update_status
+    entity_category: diagnostic
+    icon: "mdi:update"
+    update_interval: 10s
+    lambda: |-
+      const auto &info = id(firmware_update).update_info;
+      std::string text;
+      switch (id(firmware_update).state) {
+        case update::UPDATE_STATE_AVAILABLE:
+          text = info.latest_version + " available (running " + info.current_version + ")";
+          break;
+        case update::UPDATE_STATE_NO_UPDATE:
+          text = "Up to date (" + info.current_version + ")";
+          break;
+        case update::UPDATE_STATE_INSTALLING:
+          text = "Installing " + info.latest_version + "...";
+          break;
+        default:
+          text = "Not checked yet (" + std::string("${release_version}") + ")";
+      }
+      if (id(firmware_update_status).has_state() && id(firmware_update_status).state == text) return {};
+      return text;
+
+button:
+  - platform: template
+    name: "Install Firmware Update"
+    id: install_firmware_update
+    entity_category: config
+    icon: "mdi:download"
+    on_press:
+      - if:
+          condition:
+            lambda: |-
+              return id(firmware_update).state == update::UPDATE_STATE_AVAILABLE && !${generator_active} &&
+                     !id(start_button).state && !id(kill_switch).state && !id(eco_throttle).state &&
+                     !id(shutdown_generator).is_running();
+          then:
+            - script.execute:
+                id: log_event
+                msg: !lambda 'return "Installing firmware " + id(firmware_update).update_info.latest_version;'
+            - delay: 500ms
+            - update.perform:
+                id: firmware_update
+          else:
+            - logger.log:
+                level: WARN
+                format: "Firmware update refused: no update available, or the generator is running or a relay is on"

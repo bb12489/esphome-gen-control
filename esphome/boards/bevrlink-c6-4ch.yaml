@@ -1,0 +1,31 @@
+# Board definition (chip and pins only). Used by esphome/bevrlink-c6-4ch.yaml (your own build) and
+# esphome/release.yaml (prebuilt firmware).
+# Bevrlink 4-channel ESP32-C6 relay board (reference board, tested with the Predator 5000).
+# Four SRD-12VDC-SL-C relays (COM/NO/NC), 12 V input, no RTC.
+substitutions:
+  board_id: "bevrlink-c6-4ch"
+  board_name: "Bevrlink ESP32-C6 4-Channel"
+  # Relay roles: K1 start, K2 kill/stop, K3 run, K4 eco/preheat. Every relay is energized by a HIGH pin
+  # (K2 was driven inverted before 0.1.0, which kept it energized while idle; see CHANGELOG).
+  k1_pin: GPIO10
+  k1_inverted: "false"
+  k2_pin: GPIO11
+  k2_inverted: "false"
+  k3_pin: GPIO22
+  k3_inverted: "false"
+  k4_pin: GPIO23
+  k4_inverted: "false"
+  # I2C for the run-detection / battery sensor (INA3221 at 0x40).
+  i2c_sda: GPIO6
+  i2c_scl: GPIO7
+  i2c_scl_strapping: "false"
+  # Auto-start contact (pull-up, contact to GND). GPIO15 is an ESP32-C6 strapping pin, but it only selects
+  # the JTAG signal source and only when the JTAG_SEL_ENABLE efuse is burned (not the default), so a
+  # pulled-up input is safe here.
+  contact_pin: GPIO15
+  contact_strapping: "true"
+
+esp32:
+  board: esp32-c6-devkitc-1
+  framework:
+    type: esp-idf

@@ -1,0 +1,7 @@
+# Python tooling for scripts/ (ruff check && ruff format --check).
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "PL", "S", "I"]
+ignore = ["PLR2004", "S603", "S607"]

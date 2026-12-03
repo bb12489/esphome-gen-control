@@ -1,0 +1,42 @@
+# Network and security for your own build: credentials come from secrets.yaml.
+# Included by the entry files (bevrlink-c6-4ch.yaml, waveshare-s3-relay-6ch.yaml).
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Fallback hotspot when WiFi fails. Its captive portal can install firmware, so the password must be
+  # private: set fallback_ap_password (8+ characters) in secrets.yaml.
+  ap:
+    ssid: "Generator Fallback"
+    password: !secret fallback_ap_password
+
+# OPTIONAL: Ethernet for boards with a W5500 SPI Ethernet controller. Add it to your entry file and adjust
+# the pins for your board. Note: these pins are then used for SPI.
+#
+# ethernet:
+#   type: W5500
+#   clk_pin: GPIO18
+#   mosi_pin: GPIO20
+#   miso_pin: GPIO19
+#   cs_pin: GPIO21
+#   interrupt_pin: GPIO5
+#   reset_pin: GPIO4
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+# OTA uploads are authenticated and encrypted with the API encryption key. A controller still running
+# older firmware with an OTA password needs one migration upload (or flash it once over USB):
+#   ota:
+#     - platform: esphome
+#       password: !secret ota_password
+#       encryption:
+#         allow_plaintext_upload: true
+# After that upload, go back to the block below.
+ota:
+  - platform: esphome
+    encryption: {}

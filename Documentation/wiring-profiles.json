@@ -4,32 +4,33 @@
   "issues": "https://github.com/bb12489/esphome-gen-control/issues/new",
   "beforeConnecting": [
     "Isolate generator power and disable automatic starts. Confirm the exact controller revision, terminal markings, contact ratings and de-energized continuity with the board disconnected. COM is common; NO is open and NC closed when the coil is de-energized. Colors alone cannot identify a terminal.",
-    "Use the board’s isolated relay contacts for control. Verify separate run-only low-voltage DC feedback for INA3221 channel 1 (above 10 V while running); channel 2 monitors the starter battery. Keep generator AC off these inputs. Confirm run detection, stop behavior and manual control before enabling automatic requests."
+    "Use the board's relay contacts for control. Confirm a run-only signal for run detection: a board opto input (IN1) fed by the generator's 12 V DC output, a Home Assistant entity, a Cerbo GX, or a sensor on the I2C pins. Keep generator AC off the board. Confirm run detection, stop behavior and manual control before enabling automatic requests."
   ],
   "boards": [
     {
-      "name": "Bevrlink ESP32-C6 4-Channel",
-      "status": "Reference board · tested with the Predator 5000",
-      "context": "Four SRD-12VDC-SL-C relays with COM, NO and NC screw terminals. Powered from the generator's 12 V starter battery. The INA3221 connects to GPIO6 (SDA) and GPIO7 (SCL), and the auto-start contact to GPIO15 and GND.",
-      "firmware": "bevrlink-c6-4ch.yaml",
+      "name": "Olimex ESP32-C6-EVB",
+      "status": "Recommended · not yet tested with a generator",
+      "context": "Four 5 V relays with COM, NO and NC terminals, 8–50 V DC input, USB-C. Four opto-isolated inputs take 5–30 V DC: wire the generator's 12 V DC output to IN1 for run detection (Run Detection Source \"Board input (IN1)\"), and the auto-start contact to IN4 in series with 12 V (battery + → contact → IN4+, IN4− → battery −). The inputs are isolated, so a signal that switches to ground works too (battery + → IN+, signal → IN−).",
+      "firmware": "olimex-esp32-c6-evb.yaml",
+      "source": "https://github.com/OLIMEX/ESP32-C6-EVB",
       "relays": [
         {
-          "label": "K1",
+          "label": "REL1",
           "gpio": "GPIO10",
           "role": "K1"
         },
         {
-          "label": "K2",
+          "label": "REL2",
           "gpio": "GPIO11",
           "role": "K2"
         },
         {
-          "label": "K3",
+          "label": "REL3",
           "gpio": "GPIO22",
           "role": "K3"
         },
         {
-          "label": "K4",
+          "label": "REL4",
           "gpio": "GPIO23",
           "role": "K4"
         }
@@ -37,8 +38,8 @@
     },
     {
       "name": "Waveshare ESP32-S3-Relay-6CH",
-      "status": "Supported · not yet tested with a generator",
-      "context": "Six optocoupler-isolated relays with COM, NO and NC terminals, 7–36 V input, so it runs straight from a 12 V starter battery. The firmware uses CH1–CH4; leave CH5 and CH6 unwired. The INA3221 connects to the header pins GPIO6 (SDA) and GPIO7 (SCL), and the auto-start contact to GPIO15 and GND. Header pins are 3.3 V logic and not isolated.",
+      "status": "Recommended · not yet tested with a generator",
+      "context": "Six optocoupler-isolated relays with COM, NO and NC terminals, 7–36 V input, USB-C, DIN-rail case. The firmware uses CH1–CH4; leave CH5 and CH6 unwired. The board has no inputs: the auto-start contact goes to header pin GPIO15 and GND, and run detection needs Home Assistant, a Cerbo GX or a sensor on the header (GPIO6 SDA, GPIO7 SCL). Header pins are 3.3 V logic and not isolated.",
       "firmware": "waveshare-s3-relay-6ch.yaml",
       "source": "https://docs.waveshare.com/ESP32-S3-Relay-6CH",
       "relays": [
@@ -71,13 +72,69 @@
           "gpio": "GPIO46"
         }
       ]
+    },
+    {
+      "name": "ESP32-C5-EVB",
+      "status": "Supported · not yet tested · check the relay order",
+      "context": "C5 version of the C6-EVB design: four 5 V relays with COM, NO and NC terminals, 4.5–40 V DC input, USB-C, 2.4 and 5 GHz WiFi. Opto inputs as on the C6-EVB: generator 12 V DC output to IN1 for run detection, auto-start contact to IN4 in series with 12 V. Never wire a signal that can be on at power-up to IN2 (a boot pin on the C5). The seller's documents disagree on relay numbering: before wiring the generator, press Start with nothing connected and check that the relay marked R1 clicks first (K1), then confirm the others with a meter.",
+      "firmware": "esp32-c5-evb.yaml",
+      "relays": [
+        {
+          "label": "R1",
+          "gpio": "GPIO9",
+          "role": "K1"
+        },
+        {
+          "label": "R2",
+          "gpio": "GPIO10",
+          "role": "K2"
+        },
+        {
+          "label": "R3",
+          "gpio": "GPIO0",
+          "role": "K3"
+        },
+        {
+          "label": "R4",
+          "gpio": "GPIO26",
+          "role": "K4"
+        }
+      ]
+    },
+    {
+      "name": "Bevrlink ESP32-C6 4-Channel",
+      "status": "Reference board · tested with the Predator 5000 · currently out of stock",
+      "context": "Four SRD-12VDC-SL-C relays with COM, NO and NC screw terminals, powered from the generator's 12 V starter battery. Same pin layout as the Olimex ESP32-C6-EVB. The INA3221 connects to GPIO6 (SDA) and GPIO7 (SCL), and the auto-start contact to GPIO15.",
+      "firmware": "bevrlink-c6-4ch.yaml",
+      "relays": [
+        {
+          "label": "K1",
+          "gpio": "GPIO10",
+          "role": "K1"
+        },
+        {
+          "label": "K2",
+          "gpio": "GPIO11",
+          "role": "K2"
+        },
+        {
+          "label": "K3",
+          "gpio": "GPIO22",
+          "role": "K3"
+        },
+        {
+          "label": "K4",
+          "gpio": "GPIO23",
+          "role": "K4"
+        }
+      ]
     }
   ],
   "models": [
     {
       "name": "Predator 5000",
-      "status": "Project reference wiring · default relay profile",
-      "context": "Predator 5000 preset on the Bevrlink four-channel board. Confirm each terminal with a meter and the generator manual before connecting.",
+      "status": "Tested · default relay profile",
+      "context": "Leave the engine switch in OFF: the controller then owns the run and kill circuits, and turning the switch to RUN bypasses it for manual use. Confirm each terminal with a meter before connecting.",
       "source": "https://github.com/bb12489/esphome-gen-control#installation",
       "steps": [
         {
@@ -85,7 +142,7 @@
           "contact": "NO",
           "a": "Start button · red/white",
           "b": "Start button · black",
-          "note": "Connect across the existing start button. The firmware pulses K1 twice during start.",
+          "note": "Connect across the existing start push button (Red/White and Black). The firmware pulses K1 twice during start.",
           "colors": [
             "Red/White",
             "Black"
@@ -94,20 +151,20 @@
         {
           "relay": "K2",
           "contact": "NC",
-          "a": "Power switch · terminal 5",
-          "b": "Power switch · terminal 6",
-          "note": "Use the NC contact for the kill circuit. Verify the original OFF contact behavior and switch position with a meter before connecting.",
+          "a": "Gray wire · engine-switch end (terminal 6)",
+          "b": "Gray wire · harness end",
+          "note": "Cut the Gray kill wire near the engine switch and run it through K2: switch end to COM, harness end to NC. With the engine switch in OFF, the NC contact keeps the engine killed whenever K2 is off, including when the controller has no power. K2 is energized only while running.",
           "colors": [
-            "Black",
+            "Grey",
             "Grey"
           ]
         },
         {
           "relay": "K3",
           "contact": "NO",
-          "a": "Power switch · terminal 2",
-          "b": "Power switch · terminal 1",
-          "note": "K3 closes the run circuit. Confirm continuity by terminal number.",
+          "a": "Engine switch · terminal 1 (Red)",
+          "b": "Engine switch · terminal 2 (Red/White)",
+          "note": "K3 closes the run circuit in parallel with the switch's RUN contacts. Leave the engine switch in OFF.",
           "colors": [
             "Red",
             "Red/White"

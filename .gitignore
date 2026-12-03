@@ -12,3 +12,7 @@
 # Claude Code settings
 .claude/
 
+
+# Linters
+.ruff_cache/
+__pycache__/

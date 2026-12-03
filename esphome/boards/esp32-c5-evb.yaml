@@ -1,0 +1,59 @@
+# Board definition (chip and pins only). Used by esphome/esp32-c5-evb.yaml (your own build) and
+# esphome/release.yaml (prebuilt firmware).
+# ESP32-C5-EVB (C5 version of the ESP32-C6-EVB design, sold on AliExpress and Tindie). Not yet tested with
+# a generator. ESP32-C5-N4 module (2.4 and 5 GHz WiFi 6), four SRD-05VDC-SL-C relays (COM/NO/NC) on NPN
+# transistors, four PC817 opto-isolated inputs (up to 30 V DC, 47 k pull-ups; LOW when voltage is applied),
+# 4.5-40 V DC input, native USB-C. Pins from the seller's manual (pin table and schematic).
+#   Relays R1 GPIO9, R2 GPIO10, R3 GPIO0, R4 GPIO26. The seller's schematic names the relay parts in a
+#   different order, so check which terminal each relay switches before wiring.
+#   IN1 GPIO1  run detection     IN4 GPIO15  auto-start contact
+#   IN2 GPIO2 is a strapping pin: never wire a signal that can be on while the board powers up to IN2.
+#   LED GPIO8, BOOT GPIO28, I2C GPIO6/GPIO7 on UEXT, RS485 on GPIO4/GPIO5.
+substitutions:
+  board_id: "esp32-c5-evb"
+  board_name: "ESP32-C5-EVB"
+  # Relay roles: K1 start, K2 kill/stop, K3 run, K4 eco/preheat. Every relay is energized by a HIGH pin.
+  k1_pin: GPIO9    # R1
+  k1_inverted: "false"
+  k2_pin: GPIO10   # R2
+  k2_inverted: "false"
+  k3_pin: GPIO0    # R3
+  k3_inverted: "false"
+  k4_pin: GPIO26   # R4
+  k4_inverted: "false"
+  i2c_sda: GPIO6
+  # GPIO7 is a C5 strapping pin; the I2C pull-up keeps it high at boot, which is its default.
+  i2c_scl: GPIO7
+  i2c_scl_strapping: "true"
+  contact_pin: GPIO15   # opto input IN4
+  contact_strapping: "false"
+
+esp32:
+  board: esp32-c5-devkitc1-n4
+  framework:
+    type: esp-idf
+
+esphome:
+  on_boot:
+    - priority: -50
+      then:
+        - lambda: |-
+            id(board_input_present) = true;
+            id(board_input_on) = id(board_run_input).state;
+
+binary_sensor:
+  # Opto input IN1: voltage present (for example the generator's 12 V DC output) = generator running.
+  - platform: gpio
+    name: "Board Input IN1"
+    id: board_run_input
+    entity_category: diagnostic
+    icon: "mdi:import"
+    pin:
+      number: GPIO1
+      mode: input
+      inverted: true
+    filters:
+      - delayed_on: 200ms
+      - delayed_off: 200ms
+    on_state:
+      - lambda: 'id(board_input_on) = x;'

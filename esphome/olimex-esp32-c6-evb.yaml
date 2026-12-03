@@ -1,0 +1,17 @@
+# Olimex ESP32-C6-EVB (not yet tested with a generator): your own build. Prebuilt firmware for
+# this board is published with each release.
+# Build and flash:  esphome run esphome/olimex-esp32-c6-evb.yaml
+#
+# Personal settings go in substitutions below; they override the defaults in generator-core.yaml.
+# Most of them can also be changed later from the dashboard (Controller settings).
+substitutions:
+  timezone: "UTC"                 # default time zone; the Time Zone setting or Home Assistant can override it
+
+packages:
+  board: !include boards/olimex-esp32-c6-evb.yaml
+  core: !include generator-core.yaml
+  network: !include network-diy.yaml
+  # Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client (about 7% of
+  # flash), so it is off in your own build by default. Uncomment to include it; its broker, Portal ID and
+  # relay are set from the dashboard.
+  # cerbo_link: !include cerbo-link.yaml
