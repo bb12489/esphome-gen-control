@@ -6,32 +6,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ESPHome-based generator start/stop controller for portable generators (built around the Predator 5000), running on a 4-channel ESP32 relay board. Provides guarded start/stop sequences with five relay profiles, solar/inverter auto-start (GPIO15 contact or an optional Cerbo GX link over MQTT), battery charge run, schedules, quiet hours, travel mode, an activity log, hour meter and maintenance reminders, and an embedded web dashboard with a wiring guide.
 
-**Main Config**: `esphome/predator5000-esphome.yaml` (optional package: `esphome/cerbo-link.yaml`)
+**Config**: logic in `esphome/generator-core.yaml` (a package); one board file per supported relay board (`esphome/bevrlink-c6-4ch.yaml`, `esphome/waveshare-s3-relay-6ch.yaml`) sets the chip and pins and includes it (optional package: `esphome/cerbo-link.yaml`). Compile a board file, never the core.
 
 ## Supported Hardware
 
-- **Reference board**: Bevrlink 4-channel ESP32-C6 relay board (built-in ESP32-C6, four SRD-12VDC-SL-C relays, 12 V input). The firmware's pin map matches it.
-- **Generic 4-channel ESP32 relay boards** (ESP32, ESP32-S3, ESP32-C6) also work after adjusting `esp32: board:`, the four relay pins and their `inverted` polarity, the I2C pins and the GPIO15 contact pin.
+- **Reference board** (`bevrlink-c6-4ch.yaml`): Bevrlink 4-channel ESP32-C6 relay board (four SRD-12VDC-SL-C relays, 12 V input). K2 is energized by a LOW pin (`k2_inverted: "true"`). Tested with the Predator 5000.
+- **Waveshare ESP32-S3-Relay-6CH** (`waveshare-s3-relay-6ch.yaml`, untested): ESP32-S3-WROOM-1U, six HLS8L-DC5V relays (COM/NO/NC) behind PC817 optocouplers on an isolated 5 V supply, 7-36 V input, native USB-C. K1-K4 = CH1-CH4 = GPIO1, GPIO2, GPIO41, GPIO42, all active-high. CH5/CH6 (GPIO45/46, strapping pins) unused. Buzzer GPIO21, RGB GPIO38, RS485 GPIO17/18 left alone. I2C GPIO6/7 and contact GPIO15 on the Pico-style header.
+- **Other boards**: copy a board file and adjust it (see Board Files).
 - **Run detection hardware is a work in progress.** The firmware currently reads an INA3221 R010 (channel 1 generator DC output, channel 2 starter battery). A better way to sense the generator's AC or DC output is still being worked out, so the README does not document INA3221 wiring and marks battery voltage/health and the battery charge run as pending.
+
+### Board Files
+
+- A board file defines the substitutions `board_name`, `k1_pin`..`k4_pin`, `k1_inverted`..`k4_inverted` (true when a LOW pin energizes that relay, so switch ON always means coil energized), `i2c_sda`, `i2c_scl`, `contact_pin`, `contact_strapping` (true only after checking the pin's strapping role is harmless), plus `esp32:` and `packages: core: !include generator-core.yaml`. User settings (`timezone`, `ha_run_sensor`, `cerbo_*`) are overridden in the board file's substitutions, which win over the core's.
+- The firmware publishes `board_name` as the diagnostic text sensor "Relay Board". `board_name` must match a `boards[].name` in `Documentation/wiring-profiles.json`, whose `relays` list maps each role (K1-K4) to the board's own relay label and GPIO; the wiring guide shows those labels and follows the controller's board.
+- Adding a board: new board file, a `boards` entry in the JSON (then `python3 scripts/embed_wiring_data.py`), README hardware table. Avoid strapping pins for relays (CH5/CH6 on the Waveshare are on GPIO45/46 and stay unused).
 
 ## Development Commands
 
 ### Build and Deploy
 ```bash
 # Compile configuration (check for errors)
-esphome compile esphome/predator5000-esphome.yaml
+esphome compile esphome/bevrlink-c6-4ch.yaml
 
 # Upload via USB (first time or when OTA unavailable)
-esphome upload esphome/predator5000-esphome.yaml
+esphome upload esphome/bevrlink-c6-4ch.yaml
 
 # Upload via OTA (subsequent updates)
-esphome run esphome/predator5000-esphome.yaml
+esphome run esphome/bevrlink-c6-4ch.yaml
 
 # Upload to specific IP address
-esphome run esphome/predator5000-esphome.yaml --device 192.168.x.x
+esphome run esphome/bevrlink-c6-4ch.yaml --device 192.168.x.x
 
 # View logs in real-time
-esphome logs esphome/predator5000-esphome.yaml
+esphome logs esphome/bevrlink-c6-4ch.yaml
 ```
 
 ### Configuration
@@ -71,7 +78,7 @@ The generator uses a complex two-button-press start sequence requiring precise r
 
 **Advantages**: Single I2C device, no address conflicts, 0.01Ω shunt resistors for higher current capacity and lower voltage drop
 
-### Relay Wiring (Bevrlink 4-Channel Board)
+### Relay Wiring (Bevrlink pins shown; other boards in their board file)
 
 - **K1** (GPIO10): Start button (momentary pulses)
 - **K2** (GPIO11, inverted): Kill circuit - NC contact, energize to allow run

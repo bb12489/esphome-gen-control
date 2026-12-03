@@ -1,3 +1,9 @@
+# Shared generator-controller firmware. Do not compile this file directly: compile the board file for your
+# relay board (bevrlink-c6-4ch.yaml, waveshare-s3-relay-6ch.yaml, ...), which sets the chip, the relay
+# pins and polarity, the I2C pins and the auto-start contact pin, then includes this file as a package.
+# Board substitutions it must define: board_name, k1_pin..k4_pin, k1_inverted..k4_inverted, i2c_sda,
+# i2c_scl, contact_pin, contact_strapping.
+
 substitutions:
   # Persistent indices follow the Relay Profile select option order.
   predator_profile: "0"
@@ -75,11 +81,6 @@ substitutions:
      (source != "battery charge" && id(charge_run_active)) ||
      (source != "schedule" && source != "exercise run" && id(sched_holds_run)))
 
-# Cerbo Link (Victron Cerbo GX relay over WiFi/MQTT), optional. It adds the MQTT client (about 7% of flash),
-# so it is off by default. To enable it, set the cerbo_* substitutions in cerbo-link.yaml and uncomment:
-# packages:
-#   cerbo_link: !include cerbo-link.yaml
-
 esphome:
   name: generator-controller
   friendly_name: Predator 5000 Generator
@@ -91,6 +92,7 @@ esphome:
             id(relay_profile_index) = ${predator_profile};
           }
           id(relay_profile).publish_state(id(relay_profile_index));
+          id(relay_board).publish_state("${board_name}");
           {
             // Unset (first boot after the update) or out of range: Predator 5000 if that profile is active,
             // else Other. A model that no longer matches the stored profile also becomes Other.
@@ -127,11 +129,6 @@ esphome:
     then:
       - script.execute: save_runtime
 
-esp32:
-  board: esp32-c6-devkitc-1
-  framework:
-    type: esp-idf
-
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
@@ -142,8 +139,8 @@ wifi:
     ssid: "Generator Fallback"
     password: !secret fallback_ap_password
 
-# OPTIONAL: Ethernet for boards with a W5500 SPI Ethernet controller (not on the Bevrlink board).
-# Uncomment and adjust the pins for your board. Note: these pins are then used for SPI.
+# OPTIONAL: Ethernet for boards with a W5500 SPI Ethernet controller (add it to your board file).
+# Adjust the pins for your board. Note: these pins are then used for SPI.
 #
 # ethernet:
 #   type: W5500
@@ -201,8 +198,8 @@ web_server:
 
 # I2C bus configuration for the INA3221
 i2c:
-  sda: GPIO6
-  scl: GPIO7
+  sda: ${i2c_sda}
+  scl: ${i2c_scl}
   scan: true
   id: bus_a
 
@@ -569,10 +566,9 @@ globals:
     type: uint8_t
     initial_value: '0'
 
-# GPIO pin definitions for the Bevrlink 4-channel relay board
+# Relay roles K1-K4. Pins and drive polarity come from the board file: kN_inverted is true when the board
+# energizes that relay with a LOW pin, so ON in the firmware always means the relay coil is energized.
 switch:
-  # GPIO levels below assume K1/K3/K4 active-high and K2 active-low.
-  # Confirm these drive polarities on the installed board before using generic profiles.
   # Maintained two-wire: K3 COM/NO closes for run and opens for stop.
   # Momentary start and stop: K1 COM/NO starts, K2 COM/NO stops.
   # Predator keeps its K2 COM/NC kill circuit and original pulse timing.
@@ -580,20 +576,22 @@ switch:
   # (Yamaha shutdown pilot relays); K4 COM/NO preheats; K1 COM/NO cranks until run is confirmed.
   # Relay 1 - Start Button (momentary)
   - platform: gpio
-    pin: GPIO10
+    pin:
+      number: ${k1_pin}
+      inverted: ${k1_inverted}
     name: "Start Button"
     id: start_button
     icon: "mdi:power-cycle"
     restore_mode: ALWAYS_OFF
     internal: true  # Hide from UI since we'll use template buttons
     
-  # Relay 2 - Kill Circuit (NC contact - inverted logic)
+  # Relay 2 - Kill Circuit (wired to the NC contact in the Predator profile)
   # When relay is OFF (de-energized), NC contact connects Black-Grey (generator OFF)
   # When relay is ON (energized), NC contact opens (allows generator to run)
   - platform: gpio
-    pin: 
-      number: GPIO11
-      inverted: true  # GPIO11 LOW commands K2 ON; contact choice is separate
+    pin:
+      number: ${k2_pin}
+      inverted: ${k2_inverted}
     name: "Kill Circuit"
     id: kill_switch
     icon: "mdi:power-off"
@@ -602,14 +600,18 @@ switch:
     
   # Relay 3 - Run Circuit (makes Red-Red/White connection for ON)
   - platform: gpio
-    pin: GPIO22
+    pin:
+      number: ${k3_pin}
+      inverted: ${k3_inverted}
     id: power_switch
     restore_mode: ALWAYS_OFF
     internal: true
     
   # Relay 4 - Eco Throttle Switch
   - platform: gpio
-    pin: GPIO23
+    pin:
+      number: ${k4_pin}
+      inverted: ${k4_inverted}
     id: eco_throttle
     restore_mode: ALWAYS_OFF
     internal: true
@@ -2430,6 +2432,14 @@ script:
 
 # Status sensor
 text_sensor:
+  # Which relay board this firmware was built for; the dashboard's wiring guide uses it for relay labels.
+  - platform: template
+    name: "Relay Board"
+    id: relay_board
+    entity_category: diagnostic
+    icon: "mdi:expansion-card"
+    update_interval: never
+
   # Which run-detection source is active and what it reports. Publishes only when the text changes.
   - platform: template
     name: "Run Detection Status"
@@ -3123,16 +3133,15 @@ binary_sensor:
   
   # External control input (Victron CerboGX, inverter relay or other energy management system)
   # TWO-WIRE CONTROL: one dry contact, closed = run, open = stop.
-  # Wiring: CerboGX relay COM -> Bevrlink GND, CerboGX relay NO -> GPIO15
-  # Closed (COM to NO): GPIO15 pulled LOW. The contact must stay closed for the
+  # Wiring: CerboGX relay COM -> board GND, CerboGX relay NO -> the board's contact pin (${contact_pin})
+  # Closed (COM to NO): the pin is pulled LOW. The contact must stay closed for the
   # Auto-Start Contact Steady Time before auto_start_request runs, and open for the same time
   # before auto_stop_request runs (see the script comments for the minimum run and cooldown).
-  # GPIO15 is an ESP32-C6 strapping pin, but it only selects the JTAG signal source and only when the
-  # JTAG_SEL_ENABLE efuse is burned (not the default), so a pulled-up contact input is safe here.
+  # contact_strapping: true only where the board file has checked that the pin's strapping role is harmless.
   - platform: gpio
     pin:
-      number: GPIO15
-      ignore_strapping_warning: true
+      number: ${contact_pin}
+      ignore_strapping_warning: ${contact_strapping}
       mode:
         input: true
         pullup: true
@@ -3166,8 +3175,8 @@ binary_sensor:
             id(travel_block_logged) = false;
 
 # --- Schedules, exercise run and quiet hours ---
-# Time comes from NTP (primary) with Home Assistant as a second source. There is no RTC on the Bevrlink
-# board, so the clock is unknown after every reboot until the first sync; schedules stay paused until then.
+# Time comes from NTP (primary) with Home Assistant as a second source. The supported boards have no
+# RTC, so the clock is unknown after every reboot until the first sync; schedules stay paused until then.
 # Set the zone with the `timezone` substitution at the top of this file. When Home Assistant provides its
 # own parsed time zone (2026.3+), that zone replaces it while connected.
 time:

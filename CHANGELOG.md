@@ -5,6 +5,8 @@ Notable changes to ESP Gen Control. Earlier alpha releases are listed on the [re
 ## Unreleased
 
 ### Added
+- **Board files:** one firmware file per relay board, sharing `generator-core.yaml`. Supported: Bevrlink 4-channel ESP32-C6 (`bevrlink-c6-4ch.yaml`, tested) and Waveshare ESP32-S3-Relay-6CH (`waveshare-s3-relay-6ch.yaml`, untested). A "Relay Board" diagnostic sensor reports the board.
+- **Wiring guide relay boards:** pick your relay board (it follows the controller's board) and the steps use that board's relay labels and pins, for example CH1–CH4 on the Waveshare. Boards live in `Documentation/wiring-profiles.json` and sync from GitHub.
 - **Embedded dashboard:** served by the controller, with light and dark themes and a phone layout. It replaces the standalone PWA.
 - **Generator Model:** pick your generator (12 models, or Other) and the controller sets its relay profile; the wiring guide opens on that model.
 - **Relay profiles:** five, selectable at runtime: Predator 5000, maintained two-wire, momentary start/stop, key switch (ignition + crank with optional preheat), and single push-button.
@@ -17,6 +19,7 @@ Notable changes to ESP Gen Control. Earlier alpha releases are listed on the [re
 - MIT license.
 
 ### Changed
+- **Config file:** `esphome/predator5000-esphome.yaml` is replaced by `esphome/generator-core.yaml` plus a board file. Bevrlink users compile `esphome/bevrlink-c6-4ch.yaml`; the device name stays `generator-controller`, so OTA updates and Home Assistant are unaffected. Move personal substitutions (time zone, Home Assistant entity, Cerbo settings) into the board file.
 - **Cerbo link:** now optional at build time (off by default), saving about 7% of flash.
 - **Logging:** level lowered to INFO.
 - **Status text:** status text sensors publish only when their text changes.

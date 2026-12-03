@@ -568,14 +568,15 @@ Instead of (or as well as) the GPIO15 dry contact, the controller can follow the
 
 ### Firmware side
 
-The Cerbo link is an optional package, left out by default because the MQTT client adds about 7% to the firmware size. To include it, uncomment these lines near the top of `esphome/predator5000-esphome.yaml`:
+The Cerbo link is an optional package, left out by default because the MQTT client adds about 7% to the firmware size. To include it, uncomment the `cerbo_link` line under `packages:` in your board file (for example `esphome/bevrlink-c6-4ch.yaml`):
 
 ```yaml
 packages:
+  core: !include generator-core.yaml
   cerbo_link: !include cerbo-link.yaml
 ```
 
-The broker cannot change at runtime, so set these in the `substitutions:` block of `esphome/predator5000-esphome.yaml` (the defaults live in `esphome/cerbo-link.yaml`) or on the command line:
+The broker cannot change at runtime, so set these in the `substitutions:` block of your board file (the defaults live in `esphome/cerbo-link.yaml`) or on the command line:
 
 ```yaml
 substitutions:

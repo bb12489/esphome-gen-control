@@ -545,7 +545,11 @@ a { color: var(--brand-text); }
 #sync-status[data-tone="ok"] { color: var(--ok); }
 #sync-status[data-tone="warn"] { color: var(--warn); }
 .field-label { display: block; margin-bottom: .4rem; font-size: .85rem; font-weight: 650; color: var(--muted); }
-#guide-model { width: 100%; font-size: 1rem; }
+#guide-model, #guide-board { width: 100%; font-size: 1rem; }
+.guide-pickers { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .75rem 1rem; }
+@media (max-width: 640px) { .guide-pickers { grid-template-columns: minmax(0, 1fr); } }
+#guide-board-info { margin: .6rem 0 0; color: var(--muted); font-size: .9rem; }
+#guide-board-info:empty { display: none; }
 .badge {
   display: inline-block;
   padding: .2rem .65rem;

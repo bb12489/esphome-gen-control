@@ -6,6 +6,73 @@
     "Isolate generator power and disable automatic starts. Confirm the exact controller revision, terminal markings, contact ratings and de-energized continuity with the board disconnected. COM is common; NO is open and NC closed when the coil is de-energized. Colors alone cannot identify a terminal.",
     "Use the board’s isolated relay contacts for control. Verify separate run-only low-voltage DC feedback for INA3221 channel 1 (above 10 V while running); channel 2 monitors the starter battery. Keep generator AC off these inputs. Confirm run detection, stop behavior and manual control before enabling automatic requests."
   ],
+  "boards": [
+    {
+      "name": "Bevrlink ESP32-C6 4-Channel",
+      "status": "Reference board · tested with the Predator 5000",
+      "context": "Four SRD-12VDC-SL-C relays with COM, NO and NC screw terminals. Powered from the generator's 12 V starter battery. The INA3221 connects to GPIO6 (SDA) and GPIO7 (SCL), and the auto-start contact to GPIO15 and GND.",
+      "firmware": "bevrlink-c6-4ch.yaml",
+      "relays": [
+        {
+          "label": "K1",
+          "gpio": "GPIO10",
+          "role": "K1"
+        },
+        {
+          "label": "K2",
+          "gpio": "GPIO11",
+          "role": "K2"
+        },
+        {
+          "label": "K3",
+          "gpio": "GPIO22",
+          "role": "K3"
+        },
+        {
+          "label": "K4",
+          "gpio": "GPIO23",
+          "role": "K4"
+        }
+      ]
+    },
+    {
+      "name": "Waveshare ESP32-S3-Relay-6CH",
+      "status": "Supported · not yet tested with a generator",
+      "context": "Six optocoupler-isolated relays with COM, NO and NC terminals, 7–36 V input, so it runs straight from a 12 V starter battery. The firmware uses CH1–CH4; leave CH5 and CH6 unwired. The INA3221 connects to the header pins GPIO6 (SDA) and GPIO7 (SCL), and the auto-start contact to GPIO15 and GND. Header pins are 3.3 V logic and not isolated.",
+      "firmware": "waveshare-s3-relay-6ch.yaml",
+      "source": "https://docs.waveshare.com/ESP32-S3-Relay-6CH",
+      "relays": [
+        {
+          "label": "CH1",
+          "gpio": "GPIO1",
+          "role": "K1"
+        },
+        {
+          "label": "CH2",
+          "gpio": "GPIO2",
+          "role": "K2"
+        },
+        {
+          "label": "CH3",
+          "gpio": "GPIO41",
+          "role": "K3"
+        },
+        {
+          "label": "CH4",
+          "gpio": "GPIO42",
+          "role": "K4"
+        },
+        {
+          "label": "CH5",
+          "gpio": "GPIO45"
+        },
+        {
+          "label": "CH6",
+          "gpio": "GPIO46"
+        }
+      ]
+    }
+  ],
   "models": [
     {
       "name": "Predator 5000",
@@ -133,7 +200,7 @@
           "contact": "NO",
           "a": "OEM stop input · side A",
           "b": "OEM stop input · side B",
-          "note": "K2 pulses the stop input. Verify active-low K2 drive and de-energized COM/NO continuity on your board."
+          "note": "K2 pulses the stop input. Verify de-energized COM/NO continuity on your board."
         }
       ]
     },

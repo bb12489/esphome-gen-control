@@ -83,7 +83,7 @@ Every start and stop is confirmed against a "generator running" signal. **Run De
 
 **Choose the right signal.** AC input **voltage** or **frequency** is best, because it's present as soon as the generator produces power, with or without load. Avoid **watts**: a running generator with no load, or one the inverter hasn't accepted yet, reads about 0 W and would look stopped. **Remote Run Threshold** decides what counts as running, for example `90` for volts or `40` for hertz.
 
-**Set the entity before flashing.** The Home Assistant entities are fixed in the firmware, at the top of `esphome/predator5000-esphome.yaml`:
+**Set the entity before flashing.** The Home Assistant entities are fixed in the firmware. Add them to the `substitutions:` of your board file (for example `esphome/bevrlink-c6-4ch.yaml`); the defaults are in `esphome/generator-core.yaml`:
 
 ```yaml
 substitutions:
@@ -128,7 +128,7 @@ Kohler specifies at least two minutes of unloaded operation for cooldown when us
 
 **Clock.** The Bevrlink board has no RTC, so the controller gets the time from NTP (primary) and Home Assistant (second source, when connected). The clock is unknown after every reboot until the first sync. Until then the dashboard shows "Clock not set — schedules paused", and no exercise, scheduled or quiet-hours logic can start the generator. Manual starts, the Auto-Start Contact and safety stops are unaffected. "Controller Time" and "Time Source" (NTP / Home Assistant / Not set) are shown under Live readings. If Home Assistant supplies its own time zone, that replaces the configured one while connected.
 
-**Time zone.** Edit the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml` (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
+**Time zone.** Add a `timezone` substitution to your board file (for example `esphome/bevrlink-c6-4ch.yaml`) (default `"UTC"`), for example `timezone: "America/Denver"` (an IANA name or a POSIX TZ string), then reflash. Schedules and quiet hours use this local time.
 
 **Exercise Run** (default off): "Exercise Day", "Exercise Time" and "Exercise Duration" (default 15 min). It starts with source "exercise run" and stops itself after the duration unless the Auto-Start Contact still wants the run. It is skipped if the generator already ran at least the duration within the previous 7 days. If the generator was already running when it fired, it is not stopped.
 

@@ -46,38 +46,41 @@ Remote start, stop and automation for portable generators, running on a 4-channe
 
 ## Hardware
 
-You need a 4-channel ESP32 relay board.
+You need an ESP32 relay board with at least four relays. Each supported board has its own firmware file in `esphome/`; all of them share the same features, generator models and dashboard.
 
-| Board | Notes |
-|---|---|
-| **Bevrlink 4-channel ESP32-C6 relay board** (reference) | Built-in ESP32-C6, four 12 V relays and a 12 V input, so it runs straight from the generator's starter battery. The firmware's pin map matches it out of the box. |
-| **Generic 4-channel ESP32 relay boards** | ESP32, ESP32-S3 or ESP32-C6 boards with four relays (COM/NO/NC terminals) work as well. Before flashing, edit `esphome/predator5000-esphome.yaml` to match your board: <ul><li>`esp32: board:` (for example `esp32dev` for a classic ESP32);</li><li>the four relay pins and their drive polarity (`inverted`);</li><li>the auto-start contact pin.</li></ul>Power the board from 12 V, directly or through a buck converter. Check each relay with a meter before wiring the generator. |
+| Board | Firmware file | Status |
+|---|---|---|
+| **Bevrlink 4-channel ESP32-C6** (reference): four 12 V relays, 12 V input | `bevrlink-c6-4ch.yaml` | ✅ Tested with the Predator 5000 |
+| **[Waveshare ESP32-S3-Relay-6CH](https://docs.waveshare.com/ESP32-S3-Relay-6CH)**: six optocoupler-isolated relays, 7–36 V input, USB-C, DIN-rail case | `waveshare-s3-relay-6ch.yaml` | ⚠️ Untested |
 
-Default pin map (Bevrlink):
+Both run straight from the generator's 12 V starter battery. The firmware uses four relays, which it calls K1–K4; the wiring guide shows them with your board's own labels.
 
-| Function | Pin |
-|---|---|
-| K1 · start / crank | GPIO10 |
-| K2 · kill circuit or stop | GPIO11 (inverted) |
-| K3 · run / ignition | GPIO22 |
-| K4 · Eco throttle or diesel preheat | GPIO23 |
-| Auto-start contact (to GND) | GPIO15 |
+| Role | Bevrlink | Waveshare |
+|---|---|---|
+| K1 · start / crank | K1 (GPIO10) | CH1 (GPIO1) |
+| K2 · kill circuit or stop | K2 (GPIO11) | CH2 (GPIO2) |
+| K3 · run / ignition | K3 (GPIO22) | CH3 (GPIO41) |
+| K4 · Eco throttle or diesel preheat | K4 (GPIO23) | CH4 (GPIO42) |
+| I2C sensor (SDA / SCL) | GPIO6 / GPIO7 | GPIO6 / GPIO7 (header) |
+| Auto-start contact (to GND) | GPIO15 | GPIO15 (header) |
+
+**Another board?** Copy the closest board file and change the chip, relay pins and polarity, I2C pins and contact pin; the logic lives in `generator-core.yaml` and doesn't change. Please [open an issue](https://github.com/bb12489/esphome-gen-control/issues) with the board's documentation so it can be added for everyone.
 
 > **Run detection.** The firmware confirms every start and stop against a "generator running" signal. A reliable sensor that wires directly to these relay boards is still being developed. Until then, the controller can take that signal from **Home Assistant** (any entity, from any inverter) or directly from a **Victron Cerbo GX**; see [Run detection source](Documentation/dashboard-setup-guide.md#run-detection-source). Never connect generator AC directly to the board.
 
 ## Installation
 
-1. **Wire it up.** Use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered. Pick your generator (or **Predator 5000**) to see each relay connection.
+1. **Wire it up.** Use the wiring guide: open [`Documentation/wiring-guide.html`](Documentation/wiring-guide.html) from a checkout, before the controller is ever powered. Pick your generator and your relay board to see each relay connection.
 2. **Configure.** Install [ESPHome](https://esphome.io/guides/installing_esphome) (2026.11 or newer), then create your secrets file:
    ```bash
    cp esphome/secrets.yaml.example esphome/secrets.yaml
    ```
    Fill in `wifi_ssid`, `wifi_password`, `fallback_ap_password` and `api_encryption_key` (generate the key with `openssl rand -base64 32`; it also encrypts OTA updates). Optionally:
-   - set your time zone with the `timezone` substitution at the top of `esphome/predator5000-esphome.yaml`;
-   - to follow a Cerbo GX over WiFi, set the broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`, then uncomment its `packages:` include in the main YAML. It's off by default because MQTT adds about 7% to the firmware size.
+   - set your time zone by adding a `timezone:` line to the `substitutions:` of your board file (for example `esphome/bevrlink-c6-4ch.yaml`);
+   - to follow a Cerbo GX over WiFi, set the broker address, VRM Portal ID and relay number in `esphome/cerbo-link.yaml`, then uncomment its `packages:` include in your board file. It's off by default because MQTT adds about 7% to the firmware size.
 3. **Flash.** Connect the board by USB for the first install. Later updates go over WiFi, encrypted with your API key. A controller still running older firmware with an OTA password needs one migration step; see the comment above `ota:` in the YAML.
    ```bash
-   esphome run esphome/predator5000-esphome.yaml
+   esphome run esphome/bevrlink-c6-4ch.yaml        # or esphome/waveshare-s3-relay-6ch.yaml
    ```
 4. **First boot.**
    - Open `http://<controller-ip>/`. If WiFi fails, join the `Generator Fallback` hotspot instead, using your `fallback_ap_password`.
@@ -113,7 +116,7 @@ Default pin map (Bevrlink):
 
   ![Run detection status and source setting](Documentation/images/run-detection-dark.png)
 
-- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. It opens on your Generator Model; pick another to see its relay connections. Use **Propose a wiring profile** to send a new model as a GitHub issue. Only the Predator 5000 has been tested; the other models are documented but untested on hardware.
+- **Wiring guide.** Open the **Wiring guide** tab, or go to `http://<controller-ip>/#wiring`. It opens on your Generator Model and relay board, with relays named the way your board labels them; pick another model or board to compare. Use **Propose a wiring profile** to send a new model as a GitHub issue. Only the Predator 5000 has been tested; the other models are documented but untested on hardware.
 - **Home Assistant.** Add the device through the ESPHome integration with your API key. Every sensor, switch and setting appears automatically.
 
 ## Documentation

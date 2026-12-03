@@ -1,6 +1,6 @@
 # Cerbo Link: follow the Victron Cerbo GX generator start/stop relay over WiFi (MQTT).
 #
-# Included from predator5000-esphome.yaml with `packages:`. Optional at runtime: the "Cerbo Link"
+# Included from a board file (for example bevrlink-c6-4ch.yaml) with `packages:`. Optional at runtime: the "Cerbo Link"
 # switch is OFF by default and the MQTT client stays disabled until it is turned on. The broker
 # cannot change at runtime, so set the cerbo_* substitutions (see Documentation/external-control-guide.md).
 #
